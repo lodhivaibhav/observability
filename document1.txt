@@ -1,0 +1,171 @@
+what is obeservability ??
+
+-- Understanding System Behavior Through External Signals
+
+
+
+Observability Pillars
+
+- Metrics
+    Provide numeric aggregates that
+    can be used to obtain a high-level
+    overview of system health, alerting,
+    and capacity planning
+
+- Logs
+    Discrete events with rich context
+    that provide the exact error
+    messages and conditions at specific
+    moments.
+
+- Traces
+    Request journeys through services
+    that pinpoint bottlenecks and
+    latency sources
+
+
+
+Metrics
+
+Quantitative Measurements of a System
+
+- Request count: How many HTTP requests?
+- Error rate: What percentage of requests are failing?
+- Latency: How long do requests take to complete?
+- CPU usage: How much CPU are we consuming?
+- Active connections: How many database connections are open?
+
+
+
+Logs
+
+Discrete Records of Events
+
+- Capture the raw details of discrete events.
+- More expensive to store and index than metrics.
+- Human-readable vs. Machine-readable logs.
+- Multiple levels: DEBUG, INFO, WARN, ERROR, FATAL.
+
+
+
+Log Levels in Details
+
+- DEBUG: Detailed information for debugging."Called function X with parameters Y."
+- INFO: Normal operations. "User logged in." "Order processed." Helpful for understanding application flow.
+- WARN: Something unexpected but not an error. "Rate limit approaching." "Cache miss." Potential issues to investigate.
+- ERROR: Something failed. "Payment gateway timeout." "Database connection refused." Requires attention.
+- FATAL: Critical failure, application can't continue. "Out of memory." "Config file missing."
+
+In production we normally enable only INFO and higher levels.
+
+
+
+Traces
+
+The Complete Journey of a Request through the System
+
+
+Trace
+- The complete story of one request. It has a unique trace ID that follows the request everywhere it goes.
+
+Span
+- A single operation within a trace. Each service handling the request creates one or more spans.
+
+what information we can access
+
+- The complete path the request took
+- How long each operation took
+- Parallel vs. sequential operations
+- Where errors occurred
+
+
+
+Service Level Indicators (SLIs)
+
+A Service Level Indicator is a carefully selected
+metric that directly measures a service's
+behavior from the user's perspective.
+
+
+Examples of Good SLIs
+
+- Availability: Percentage of non-5xx responses
+- Latency: Percentage of completion within 500ms
+- Throughput: Percentage of timely completion
+- Correctness: Percentage of correct completion
+- Availability: Percentage of queries that succeed
+- Latency: Percentage of completion within 100ms
+
+
+
+Service Level Objectives (SLOs)
+
+An SLO is a target value for an SLI. It's the
+promise you make about service quality.
+
+
+Examples of SLOs
+
+- 99.95% of requests return non-5xx status codes
+- 99% of requests complete within 500ms
+- 99.5% of reports generate within 1 hour of data arrival
+- 99.99% of calculations match validation checks
+
+
+
+Service Level Agreements (SLAs)
+
+Contractual Agreements with Customers
+
+Service Level Agreements (SLAs) The contractual commitment you make with
+your customers regarding a certain SLI. SLAs should always be less than SLOs
+
+
+How It Probably Would Look Like:
+
+- 99% (about 7 hours downtime per month) Relatively Easy
+- 99.9% (about 43 minutes per month) Requires good practices
+- 99.99% (about 4 minutes per month) Requires sophisticated automation
+- 99.999% (about 25 seconds per month) Requires massive investment
+
+
+
+The Four Golden Signals
+
+Google's Four Metrics that Apply to Almost Every Service
+
+- Latency: How long does it take?
+    - Measure response time for requests
+    - Distinguish between successful request latency and failed request latency
+    - Track percentiles (p50, p95, p99) not just averages.
+
+
+- Traffic: How much demand?
+    - Measure requests per second, queries
+      per second, or whatever units make sense for your system.
+    - Helps normalize other metrics and understand system capacity.
+
+
+- Errors: What's the rate of failures?
+    - Measure the percentage of requests that fail.
+    - Define errors explicitly (are 4xx responses also errors? Are timeouts errors?)
+
+
+- Saturation: How "full" is the system?
+    - Measure resource utilization: CPU, memory, disk, network bandwidth, database connections.
+    - High saturation indicates you're approaching limits and should expect degraded performance soon
+
+
+
+Setting Up the Observability Stack
+
+Deploy Observability Backends 
+
+1. Understand the roles of Prometheus, Loki, Tempo, and Grafana as an observability stack.
+2. Deploy each service in our Compose application. 
+
+
+Application and Architecture
+
+1. The distributed translation application as the instrumentation target for the course.
+2. How telemetry signals flow from the application through backends into Grafana
