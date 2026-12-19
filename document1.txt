@@ -1,4 +1,4 @@
-what is obeservability ??
+what is observability ??
 
 -- Understanding System Behavior Through External Signals
 
