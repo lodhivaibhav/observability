@@ -13,3 +13,13 @@ scrape_configs:
     static_configs:
       - targets: ['localhost:9090']
         # Prometheus server running on port 9090
+
+
+  # Configuration for scraping Loki
+  - job_name: 'loki'
+
+    # Define the targets from which Prometheus collects metrics
+    static_configs:
+
+      # loki is running on 3100
+      - targets: ['loki:3100']
