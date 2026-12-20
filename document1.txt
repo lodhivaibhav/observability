@@ -368,3 +368,7 @@ count({status = error}) by (resource.service.name)
 - Supports parent-child span relationships.
 - Helps troubleshoot latency and understand request flow across services.
 - Trace IDs help correlate traces with application logs.
+
+
+# this command will just restart a particular container
+-- docker compose restart prometheus

@@ -9,6 +9,10 @@ services:
       - '--storage.tsdb.retention.time=15d'
 
     volumes:
+      
+      # :ro means
+      # The container can read the file. The container cannot modify the file.
+
       # Mounts the local Prometheus configuration file inside the container (read-only)
       - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
 
@@ -33,6 +37,10 @@ services:
       - '-config.file=/etc/loki/loki.yaml'
       - '-target=all'
     volumes:
+      
+      # :ro means
+      # The container can read the file. The container cannot modify the file.
+      
       - ./loki-config.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
       - loki-wal:/wal
@@ -42,7 +50,31 @@ services:
       - observability
     restart: unless-stopped
 
+
+  
+  tempo:
+    image: grafana/tempo:2.10.1
+    container_name: tempo
+    command:
+      - '-config.file=/etc/tempo/tempo.yaml'
+      - '-target=all'
+    volumes:
+
+      # :ro means
+      # The container can read the file. The container cannot modify the file.
+      
+      - ./tempo-config.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - '3200:3200'
+    networks:
+      - observability
+    restart: unless-stopped
+
+
+
 volumes:
   prometheus-data:
   loki-data:
   loki-wal:
+  tempo-data:

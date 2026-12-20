@@ -23,3 +23,13 @@ scrape_configs:
 
       # loki is running on 3100
       - targets: ['loki:3100']
+
+
+    # Configuration for scraping tempo
+  - job_name: 'tempo'
+
+    # Define the targets from which Prometheus collects metrics
+    static_configs:
+
+      # temp is running on 3200
+      - targets: ['tempo:3200']
