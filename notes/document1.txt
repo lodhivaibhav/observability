@@ -413,4 +413,4 @@ count({status = error}) by (resource.service.name)
 
 
 
-# PLEASE WATCH DIAGRAM WHAT ARE WE DOING FOR THIS PROJECT
+# PLEASE WATCH DIAGRAM WHAT ARE WE DOING FOR THIS PROJECT ( ** mermaid-diagram.png )
