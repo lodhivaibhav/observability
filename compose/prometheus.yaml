@@ -1,26 +1,15 @@
 global:
+  # How frequently Prometheus collects metrics from targets
   scrape_interval: 15s
+
+  # How frequently Prometheus evaluates alerting rules
   evaluation_interval: 15s
 
 scrape_configs:
+  # Configuration for scraping Prometheus itself
   - job_name: 'prometheus'
+
+    # Define the targets from which Prometheus collects metrics
     static_configs:
       - targets: ['localhost:9090']
-  - job_name: 'loki'
-    static_configs:
-      - targets: ['loki:3100']
-  - job_name: 'tempo'
-    static_configs:
-      - targets: ['tempo:3200']
-  - job_name: 'grafana'
-    static_configs:
-      - targets: ['grafana:3000']
-  - job_name: 'otel-collector'
-    static_configs:
-      - targets: ['otel-collector:8889']
-  - job_name: 'otel-collector-internal'
-    static_configs:
-      - targets: ['otel-collector:8888']
-  - job_name: 'redis'
-    static_configs:
-      - targets: ['redis-exporter:9121']
+        # Prometheus server running on port 9090

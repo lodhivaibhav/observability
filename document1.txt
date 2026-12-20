@@ -250,3 +250,63 @@ Application → Collector → Prometheus → Grafana
 - Prometheus scrapes metrics from the collector.
 - Grafana queries Prometheus; it does not collect metrics directly from the application.
 - Grafana is used for visualization, while Prometheus stores and queries metrics.
+
+
+
+
+# Loki – Main Components and Characteristics
+
+## 1. What is Loki?
+- Loki is a log aggregation system used to collect, store and query logs.
+- It is cost-effective and scalable.
+- Commonly integrated with Grafana for log monitoring and visualization.
+
+## 2. Metadata Indexing
+- Loki indexes metadata (labels) instead of indexing complete log content.
+- Labels help identify and filter log streams.
+- Actual log contents are stored separately.
+- This makes Loki more storage-efficient and cost-effective.
+
+**Example:**
+- Labels: `service=api`, `level=error`
+- Log content: `Payment for cart {id} failed`
+
+## 3. LogQL (Loki Query Language)
+LogQL is used to search, filter and analyze logs in Loki.
+
+**Main operations:**
+
+- **Filter by labels:** Select logs based on labels.
+```logql
+{job="frontend", environment="production"}
+```
+
+- **Line filters:** Search log content using keywords.
+```logql
+{job="frontend"} |= "error" != "timeout|failed"
+```
+
+- **Parsers:** Extract structured information from logs.
+```logql
+{job="frontend"} | json | status_code >= 500
+```
+
+- **Log rates and volumes:** Calculate how frequently logs occur.
+```logql
+sum(rate({job="frontend"} |= "error" [5m]))
+```
+
+## 4. Loki Logging Architecture
+
+1. **SDK:** Injects trace IDs into application logs.
+2. **Application:** Generates logs while processing requests.
+3. **Collector:** Collects and forwards application logs to Loki.
+4. **Loki:** Stores and indexes log data.
+5. **Grafana:** Connects to Loki as a data source to query and visualize logs.
+
+## 5. Important Characteristics
+- Loki indexes labels, not complete log contents.
+- LogQL is used to query and filter logs.
+- Integrates with Grafana.
+- Trace IDs help correlate logs with distributed traces.
+- Supports scalable and cost-effective log storage.
