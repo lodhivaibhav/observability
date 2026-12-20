@@ -4,9 +4,15 @@
 include:
   # Import the observability stack configuration
   - compose.observability.yaml
+  - compose.app.yaml
 
 # Shared network for all services
 networks:
   observability:
     driver: bridge  # Creates a bridge network
     name: observability  # Network name
+
+
+  app:
+    driver: bridge  # Creates a bridge network
+    name: app  # Network name

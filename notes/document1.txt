@@ -410,3 +410,7 @@ count({status = error}) by (resource.service.name)
 - Configure Prometheus, Loki, and Tempo as data sources.
 - Create a dashboard combining metrics, logs, and traces.
 - Understand how to investigate application issues using observability data.
+
+
+
+# PLEASE WATCH DIAGRAM WHAT ARE WE DOING FOR THIS PROJECT
