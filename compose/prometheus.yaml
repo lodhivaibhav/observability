@@ -31,5 +31,16 @@ scrape_configs:
     # Define the targets from which Prometheus collects metrics
     static_configs:
 
-      # temp is running on 3200
+      # tempo is running on 3200
       - targets: ['tempo:3200']
+
+
+
+  # Configuration for scraping grafana
+  - job_name: 'grafana'
+
+    # Define the targets from which Prometheus collects metrics
+    static_configs:
+
+      # grafana is running on 3000
+      - targets: ['grafana:3000']

@@ -372,3 +372,41 @@ count({status = error}) by (resource.service.name)
 
 # this command will just restart a particular container
 -- docker compose restart prometheus
+
+
+
+
+# Grafana – Deployment & Concepts
+
+## 1. What is Grafana?
+- Grafana is an open-source visualization and analytics platform.
+- It acts as a **single pane of glass** for monitoring applications and infrastructure.
+- It helps visualize metrics, logs, and traces from different observability tools.
+
+## 2. Key Concepts
+
+- **Data Sources:** Connections to observability backends such as Prometheus, Loki, and Tempo.
+- **Dashboards:** Collections of panels used to display metrics, logs, and traces.
+- **Panels:** Individual visualizations such as graphs, tables, and charts.
+- **Provisioning:** Automatically configures data sources and dashboards using configuration files instead of manual UI setup.
+- **Correlation:** Connects metrics, logs, and traces to help investigate issues.
+
+## 3. What Grafana Can Do
+
+- **Multi-source Queries:** Display data from Prometheus, Loki, and Tempo in one dashboard.
+- **Correlation:** Navigate from metrics to related logs and traces.
+- **Templating:** Use variables to create dynamic and reusable dashboards.
+- **Alerting:** Create alert rules based on query results.
+
+## 4. Role of Each Tool
+
+- **Prometheus:** Collects and stores metrics.
+- **Loki:** Collects and stores logs.
+- **Tempo:** Stores distributed traces.
+- **Grafana:** Visualizes and correlates metrics, logs, and traces.
+
+## 5. Main Goal of the Lab
+- Deploy Grafana.
+- Configure Prometheus, Loki, and Tempo as data sources.
+- Create a dashboard combining metrics, logs, and traces.
+- Understand how to investigate application issues using observability data.

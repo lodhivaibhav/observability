@@ -1,0 +1,48 @@
+### Grafana Datasources Configuration File
+
+# - Automatically registers Prometheus, Loki, and Tempo in Grafana.
+# - `apiVersion: 1` defines the provisioning format.
+# - Prometheus is configured as the default metrics data source.
+# - Loki is configured for querying application logs.
+# - Tempo is configured for distributed tracing.
+# - `access: proxy` makes Grafana communicate with backends.
+# - `url` specifies each service's internal Docker address.
+# - `editable: false` prevents UI modifications.
+# - Tempo connects traces to Loki logs and Prometheus metrics.
+# - Enables centralized observability without manual data-source configuration.
+
+
+apiVersion: 1
+
+datasources:
+- name: Prometheus
+  type: prometheus
+  access: proxy
+  url: http://prometheus:9090
+  isDefault: true
+  editable: false
+  jsonData:
+    timeInterval: 15s
+    httpMethod: POST
+
+- name: Loki
+  type: loki
+  access: proxy
+  url: http://loki:3100
+  editable: false
+  jsonData:
+    maxLines: 1000
+
+- name: Tempo
+  type: tempo
+  access: proxy
+  url: http://tempo:3200
+  editable: false
+  jsonData:
+    tracesToLogsV2:
+      datasourceUid: Loki
+      tags: ['job', 'instance']
+    tracesToMetrics:
+      datasourceUid: Prometheus
+    serviceMap:
+      datasourceUid: Prometheus
