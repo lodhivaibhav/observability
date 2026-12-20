@@ -169,3 +169,84 @@ Application and Architecture
 
 1. The distributed translation application as the instrumentation target for the course.
 2. How telemetry signals flow from the application through backends into Grafana
+
+
+
+# Prometheus – Quick Notes
+
+### 1. What is Prometheus?
+- Open-source monitoring system and time-series database.
+- Collects and stores application and infrastructure metrics.
+- Examples: CPU, memory, API latency, HTTP errors.
+
+### 2. Pull-Based System
+- Prometheus follows a pull-based model.
+- Applications expose metrics through `/metrics`.
+- Prometheus periodically scrapes (pulls) these metrics.
+- Metrics are stored in its time-series database.
+
+### 3. Data Structure
+Prometheus stores metrics as time series.
+
+Example:
+```promql
+http_requests_total{method="GET", path="/api/users"}
+```
+- `http_requests_total` → Metric name.
+- `method`, `path` → Labels.
+- `GET`, `/api/users` → Label values.
+
+### 4. PromQL (Query Language)
+Used to filter, aggregate and calculate metrics.
+
+**Filter by labels:**
+```promql
+http_requests_total{status="500"}
+```
+
+**Calculate request rate:**
+```promql
+rate(http_requests_total[5m])
+```
+
+**Aggregate by API path:**
+```promql
+sum by (path) (rate(http_requests_total[5m]))
+```
+
+**Calculate percentile:**
+```promql
+histogram_quantile(0.99, ...)
+```
+Calculates P99 from histogram buckets.
+
+### 5. Prometheus Architecture
+- **Application:** Exposes metrics.
+- **Collector:** Collects/exposes metrics where required.
+- **Prometheus:** Scrapes and stores metrics.
+- **Grafana:** Visualizes metrics through dashboards.
+
+### 6. Important Points
+- Prometheus primarily uses pull-based monitoring.
+- `/metrics` exposes application metrics.
+- PromQL is used to query metrics.
+- Labels help filter and group time series.
+- `rate()` calculates per-second counter increase.
+- `sum by()` aggregates metrics.
+- Grafana visualizes Prometheus data.
+
+
+### Prometheus Architecture – Data Flow
+
+1. **Application:** Generates and exposes metrics.
+2. **Collector:** Receives or collects metrics from applications and exposes them for Prometheus.
+3. **Prometheus:** Scrapes (pulls) metrics from the collector and stores them in its time-series database.
+4. **Grafana:** Connects to Prometheus as a data source and queries metrics to display dashboards.
+
+**Data Flow:**
+Application → Collector → Prometheus → Grafana
+
+**Important:**
+- Prometheus scrapes metrics from the collector.
+- Grafana queries Prometheus; it does not collect metrics directly from the application.
+- Grafana is used for visualization, while Prometheus stores and queries metrics.
