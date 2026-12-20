@@ -310,3 +310,61 @@ sum(rate({job="frontend"} |= "error" [5m]))
 - Integrates with Grafana.
 - Trace IDs help correlate logs with distributed traces.
 - Supports scalable and cost-effective log storage.
+
+
+
+
+# Tempo – Main Components and Characteristics
+
+## 1. What is Tempo?
+- Tempo is a distributed tracing backend used to collect and store traces.
+- Designed to store traces cost-effectively at scale.
+- Commonly integrated with Grafana for trace visualization and analysis.
+
+## 2. Metadata Indexing
+- Tempo uses minimal metadata indexing instead of indexing complete trace data.
+- It stores trace IDs and selected metadata for searching.
+- Actual span contents are stored separately.
+- This reduces indexing costs and storage overhead.
+
+## 3. TraceQL (Tempo Query Language)
+TraceQL is the query language used to search, filter and analyze distributed traces.
+
+**Main operations:**
+
+- **Filter by attributes:** Search traces using attributes.
+```traceql
+{service.name="frontend" && http.request.method="GET"}
+```
+
+- **Duration filtering:** Find traces based on execution duration.
+```traceql
+{service.name="frontend" && duration > 100ms}
+```
+
+- **Structural queries:** Search traces based on parent-child span relationships.
+```traceql
+{span.http.method="GET"} >> {status = error}
+```
+
+- **Aggregations:** Count matching spans grouped by an attribute.
+```traceql
+count({status = error}) by (resource.service.name)
+```
+
+## 4. Tempo Tracing Architecture
+
+1. **SDK:** Handles context propagation and generates trace information.
+2. **Application:** Generates traces and spans while processing requests.
+3. **Collector:** Collects and forwards traces to Tempo.
+4. **Tempo:** Stores and manages distributed traces.
+5. **Grafana:** Connects to Tempo as a data source to query and visualize traces.
+
+## 5. Important Characteristics
+- Tempo is designed for distributed tracing.
+- Uses minimal metadata indexing.
+- TraceQL is used to query and filter traces.
+- Integrates with Grafana.
+- Supports parent-child span relationships.
+- Helps troubleshoot latency and understand request flow across services.
+- Trace IDs help correlate traces with application logs.
