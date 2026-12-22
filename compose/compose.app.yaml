@@ -14,7 +14,6 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: lmacademy/web-translator-frontend:v1.1.0
     container_name: frontend
     ports:
       - '3001:3000'
