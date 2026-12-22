@@ -1,0 +1,377 @@
+# OpenTelemetry (OTel)
+
+OpenTelemetry is an open-source observability framework and toolkit used to create, collect, process, and export telemetry data such as **traces, metrics, and logs**.
+
+### Key Components
+
+1. **Vendor-neutral APIs:** Standardized APIs used by applications to generate telemetry data without depending on a specific monitoring vendor.
+
+2. **SDKs:** Implement OpenTelemetry APIs and handle batching, sampling, and exporting telemetry data.
+
+3. **Automatic Instrumentation:** Libraries that automatically collect telemetry data from popular languages and frameworks with minimal code changes.
+
+4. **OpenTelemetry Collector:** A vendor-neutral pipeline that receives, processes, and exports telemetry data to different backends.
+
+### Important Points
+
+- OpenTelemetry is NOT a storage or visualization backend.
+- It acts as a standardized layer between your application and observability backends.
+- It prevents vendor lock-in because you can change monitoring tools without rewriting application instrumentation.
+
+### Basic Architecture
+
+```text
+Application
+     |
+     v
+OpenTelemetry APIs + SDKs
+     |
+     v
+OpenTelemetry Collector
+     |
+  +--+-------+
+  |  |       |
+  v  v       v
+Traces Metrics Logs
+  |    |      |
+  v    v      v
+Jaeger Prometheus Loki
+```
+
+**Remember:** OpenTelemetry generates and collects telemetry data, while tools like Prometheus, Jaeger, and Loki handle storage and visualization.
+
+
+
+# Why OpenTelemetry Exists
+
+OpenTelemetry provides several important benefits:
+
+### 1. Vendor Neutrality
+- Instrument your application once and switch between different observability backends without changing application code.
+- Avoid vendor lock-in.
+- Example: You can switch between Jaeger, Datadog, and other tracing backends.
+
+### 2. Industry Standardization
+- OpenTelemetry is supported by major observability vendors.
+- Tools like Prometheus, Grafana, Datadog, and New Relic support OpenTelemetry.
+- Provides a common standard for generating and collecting telemetry data.
+
+### 3. Rich Ecosystem
+- OpenTelemetry has a large ecosystem of automatic instrumentation libraries.
+- Many popular languages and frameworks are supported.
+- Most telemetry data can be generated automatically with minimal manual instrumentation.
+
+### Remember
+OpenTelemetry exists to provide a common, vendor-neutral way to collect telemetry data, reduce vendor lock-in, and simplify integration with observability tools.
+
+
+
+
+# OpenTelemetry APIs and SDKs
+
+OpenTelemetry has two important components: APIs and SDKs.
+
+### 1. OpenTelemetry API
+- A collection of interfaces and abstract types that define how telemetry data is created.
+- Defines concepts such as Span and Metric.
+- Specifies how to create and work with telemetry data but does not provide the actual implementation.
+- Frameworks like Flask, FastAPI, and Express should depend on the API.
+
+### 2. OpenTelemetry SDK
+- Provides the actual implementation of OpenTelemetry APIs.
+- Responsible for creating real spans, batching data, sampling traces, and exporting telemetry data.
+- The application team should configure the SDK in the application code.
+
+### Difference Between API and SDK
+
+| API | SDK |
+|---|---|
+| Defines interfaces and rules. | Implements those interfaces. |
+| Provides abstractions. | Performs actual operations. |
+| Defines how telemetry is created. | Creates, processes, and exports telemetry. |
+| Used by frameworks and libraries. | Configured by application developers. |
+
+### Simple Example
+
+```text
+FastAPI Application
+        |
+        v
+OpenTelemetry API
+(Defines interfaces)
+        |
+        v
+OpenTelemetry SDK
+(Actual implementation)
+        |
+        v
+Creates Spans / Metrics
+        |
+        v
+Exports Telemetry Data
+```
+
+**Remember:**
+- API = What should be done.
+- SDK = How it is actually done.
+- Frameworks and libraries generally depend on APIs, while the application configures the SDK.
+
+
+
+
+# OpenTelemetry SDK Configuration
+
+When configuring the OpenTelemetry SDK in an application, we specify the following four things:
+
+### 1. Exporters
+- Define where telemetry data should be sent.
+- Examples:
+  - OTLP to OpenTelemetry Collector.
+  - Directly to Prometheus.
+  - Console exporter for debugging.
+
+### 2. Processors
+- Define how telemetry data should be processed before exporting.
+- Examples:
+  - Batch spans for better performance.
+  - Add custom attributes.
+  - Process telemetry data before sending it.
+
+### 3. Samplers
+- Decide which traces should be recorded and exported.
+- Examples:
+  - 100% sampling during development.
+  - 10% sampling in production.
+  - Probabilistic sampling.
+
+### 4. Resource Attributes
+- Define metadata attached to telemetry data.
+- Examples:
+  - Service name.
+  - Application version.
+  - Deployment environment (development, staging, production).
+
+### Remember
+
+| Component | Responsibility |
+|---|---|
+| Exporter | Where does telemetry go? |
+| Processor | How is telemetry processed? |
+| Sampler | Which traces should be recorded? |
+| Resource Attributes | What metadata describes the service? |
+
+**In short:** SDK configuration controls where telemetry goes, how it is processed, which traces are recorded, and what metadata is attached.
+
+
+
+
+# OpenTelemetry Instrumentation
+
+Instrumentation means adding the ability to collect telemetry data (traces, metrics, and logs) from an application.
+
+There are two types of instrumentation:
+
+### 1. Automatic Instrumentation
+- Collects telemetry data from frameworks and libraries without writing instrumentation code manually.
+- OpenTelemetry provides instrumentation libraries for popular languages and frameworks.
+- Examples: Node.js, Python, Go, FastAPI, etc.
+- Automatically captures operations such as HTTP requests and database calls.
+
+### 2. Manual Instrumentation
+- Developers explicitly write code to create spans, add attributes, and record metrics.
+- Used to monitor custom business logic that automatic instrumentation cannot understand.
+- Example: Tracking an image upload or payment processing operation.
+
+**Why is manual instrumentation needed?**
+
+Automatic instrumentation knows that a database was called, but it doesn't know which business operation that database call belongs to.
+
+### Example
+
+```text
+Automatic Instrumentation:
+HTTP POST /images
+Redis BLPOP operation
+
+Manual Instrumentation:
+process_translation_job
+- translation_job_id
+- target_language
+- status
+```
+
+### Which One Should We Use?
+
+1. Start with automatic instrumentation to collect metrics and traces with minimal effort.
+2. Add manual instrumentation for important business operations that require additional context.
+
+### Remember
+
+- **Automatic =** Monitors framework and library operations automatically.
+- **Manual =** Monitors custom application and business logic.
+- **Best approach =** Use both together for complete observability.
+
+
+
+
+# OpenTelemetry Collector
+
+The OpenTelemetry Collector is a **vendor-agnostic telemetry data pipeline** that receives telemetry data in multiple formats, processes it, and exports it to one or more observability backends.
+
+### How Does It Work?
+
+The Collector has three main components:
+
+1. **Receivers**
+   - Receive telemetry data from applications and other sources.
+   - Support multiple formats and protocols.
+   - Example: OTLP, Jaeger, Prometheus.
+
+2. **Processors**
+   - Process telemetry data before exporting it.
+   - Examples:
+     - Batch: Groups telemetry data for efficient transmission.
+     - Filter: Removes unwanted telemetry data.
+     - Attributes: Adds, modifies, or removes attributes.
+
+3. **Exporters**
+   - Send processed telemetry data to observability backends.
+   - Examples: OTLP, Jaeger, Prometheus.
+
+### Deployment Patterns
+
+**1. Agent Deployment**
+- Run a Collector instance on every host or Kubernetes pod alongside applications.
+- Collects telemetry locally and forwards it to the backend or another Collector.
+
+**2. Gateway Deployment**
+- Run the Collector as a centralized service.
+- Multiple applications send telemetry data to this central Collector.
+- Useful for centralized processing and management.
+
+### Basic Architecture
+
+```text
+Application
+     |
+     v
+  Receivers
+     |
+     v
+  Processors
+     |
+     v
+  Exporters
+     |
+     v
+Observability Backend
+(Prometheus / Jaeger / etc.)
+```
+
+### Remember
+
+- **Receiver =** Where telemetry comes from.
+- **Processor =** How telemetry is processed.
+- **Exporter =** Where telemetry goes.
+- **Agent =** Collector runs close to the application.
+- **Gateway =** Centralized Collector receives data from multiple applications.
+
+**In short:** The OpenTelemetry Collector acts as a middle layer between applications and observability backends,
+ handling telemetry collection, processing, and exporting.
+
+
+
+
+# When Should We Use the OpenTelemetry Collector?
+
+There are several reasons and use cases for using the OpenTelemetry Collector.
+
+### 1. Decouple Backends from Application Code
+- Collector configuration is separate from application code.
+- You can change exporters or observability backends without modifying application code.
+- Helps avoid vendor lock-in.
+
+### 2. Send Telemetry to Multiple Backends Simultaneously
+- The Collector can export telemetry data to multiple backends at the same time.
+- Example:
+  - Internal Prometheus.
+  - External monitoring vendor.
+- Useful when evaluating or migrating between monitoring tools.
+
+### 3. Centralized Sampling or Filtering
+- Configure sampling and filtering centrally in the Collector instead of configuring everything in every application.
+- Makes telemetry management easier across multiple applications.
+
+### 4. Legacy Migrations
+- The Collector can receive telemetry in older formats such as Jaeger or Zipkin.
+- It can forward the data using OTLP.
+- Allows gradual migration to OpenTelemetry without changing everything at once.
+
+### Remember
+
+Use the OpenTelemetry Collector when you need:
+
+- Independent backend configuration.
+- Multiple telemetry destinations.
+- Centralized telemetry processing.
+- Gradual migration from legacy observability tools.
+
+**In short:** The Collector provides centralized control over telemetry data without tightly coupling applications to specific observability backends.
+
+
+
+
+
+# OpenTelemetry Semantic Conventions
+
+Semantic Conventions define a **standard vocabulary and naming rules** for telemetry data (spans, metrics, and attributes).
+
+They ensure that different teams, languages, and frameworks use the same naming conventions.
+
+### Key Rules
+
+1. **Span Names**
+   - Define a consistent naming convention for spans.
+   - Describe the operation being performed.
+
+2. **Attribute Names**
+   - Use standardized attribute names instead of custom naming.
+   - Example:
+     - Avoid: `db_name`, `databaseName`
+     - Use: `db.name`
+
+3. **Attribute Values**
+   - Define standard formats and allowed values.
+   - HTTP status codes should be integers.
+   - HTTP methods should use uppercase values (GET, POST).
+
+4. **Required vs Optional Attributes**
+   - Define which attributes must always be present and which are optional.
+
+### Why Are Semantic Conventions Important?
+
+Different teams may use different programming languages, but telemetry data should follow the same naming standards.
+
+Example:
+
+```text
+Node.js Team:
+http.request.method
+http.response.status_code
+
+Python Team:
+http.request.method
+http.response.status_code
+
+Go Team:
+http.request.method
+http.response.status_code
+```
+
+All teams follow the same attribute names, making telemetry data consistent.
+
+### Remember
+
+- Semantic Conventions = Standard naming rules for telemetry.
+- They improve consistency across teams and programming languages.
+- They make telemetry easier to query, analyze, and compare.
