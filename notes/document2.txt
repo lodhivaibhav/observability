@@ -375,3 +375,28 @@ All teams follow the same attribute names, making telemetry data consistent.
 - Semantic Conventions = Standard naming rules for telemetry.
 - They improve consistency across teams and programming languages.
 - They make telemetry easier to query, analyze, and compare.
+
+
+added a image please look into that ( ** OpenTelemetry Collector Architecture Infographic )
+
+
+
+
+OpenTelemetry Collector Architecture
+1. Receivers: Accept telemetry data from applications using protocols like OTLP gRPC and OTLP HTTP.
+2. Processors: Process telemetry data before exporting it.
+3. Pipelines: Separate processing pipelines exist for Metrics, Traces, and Logs.
+4. Memory Limiter: Prevents excessive memory usage by limiting incoming telemetry data.
+5. Batch: Groups telemetry data to improve export efficiency.
+6. Exporters: Send processed telemetry data to observability backends.
+7. Prometheus: Receives Metrics.
+8. Tempo: Receives Traces.
+9. Loki: Receives Logs.
+How data flows:
+
+Application → Receiver → Processor Pipeline → Exporter → Backend
+
+Important: Each signal has its own pipeline, and each pipeline can have different processors and exporters
+
+
+added a image please look into that ( ** OpenTelemetry Collector Pipeline Overview )
