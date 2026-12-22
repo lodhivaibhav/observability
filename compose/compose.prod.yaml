@@ -1,0 +1,29 @@
+# Main Docker Compose file for the OpenTelemetry course
+# Includes the observability stack and application services
+
+include:
+  # Import the observability stack configuration
+  - compose.observability.yaml
+  - compose.app.yaml
+
+
+
+services:
+  # Tells Docker which image to use for frontend, worker services.
+  frontend:
+    image: lmacademy/web-translator-frontend:v1.1.0
+
+  worker:
+    image: lmacademy/web-translator-worker:v1.1.0
+
+
+# Shared network for all services
+networks:
+  observability:
+    driver: bridge  # Creates a bridge network
+    name: observability  # Network name
+
+
+  app:
+    driver: bridge  # Creates a bridge network
+    name: app  # Network name
