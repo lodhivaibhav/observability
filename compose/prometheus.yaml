@@ -44,3 +44,13 @@ scrape_configs:
 
       # grafana is running on 3000
       - targets: ['grafana:3000']
+
+
+  
+  - job_name: 'otel-collector'
+    static_configs:
+      - targets: ['otel-collector:8889']
+
+  - job_name: 'otel-collector-internal'
+    static_configs:
+      - targets: ['otel-collector:8888']

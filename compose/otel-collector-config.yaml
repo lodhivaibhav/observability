@@ -1,0 +1,96 @@
+
+# Receivers: Define how the Collector receives telemetry data
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        # Listen for telemetry data over OTLP gRPC
+        # Port 4317 is the default OTLP gRPC port
+        endpoint: 0.0.0.0:4317
+
+      http:
+        # Listen for telemetry data over OTLP HTTP
+        # Port 4318 is the default OTLP HTTP port
+        endpoint: 0.0.0.0:4318
+
+
+# Processors: Define how telemetry data is processed before exporting
+processors:
+  batch:
+    # Wait up to 10 seconds before sending a batch
+    timeout: 10s
+
+    # Maximum number of telemetry items in a batch
+    send_batch_size: 1024
+
+  memory_limiter:
+    # Check memory usage every 1 second
+    check_interval: 1s
+
+    # Memory usage limit for the Collector (MiB)
+    limit_mib: 512
+
+
+# Exporters: Define where processed telemetry data is sent
+exporters:
+  otlp/tempo:
+    # Send traces to the Tempo service using OTLP gRPC
+    endpoint: tempo:4317
+
+    tls:
+      # Disable TLS encryption (suitable for trusted local networks)
+      insecure: true
+
+  prometheus:
+    # Expose metrics for Prometheus to scrape
+    endpoint: 0.0.0.0:8889
+
+  otlphttp/loki:
+    # Send logs to Loki using OTLP HTTP
+    endpoint: http://loki:3100/otlp
+
+    tls:
+      # Disable TLS encryption
+      insecure: true
+
+
+# Service: Connect receivers, processors and exporters into pipelines
+service:
+
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: '0.0.0.0'
+                port: 8888
+
+  pipelines:
+
+    # Traces pipeline
+    traces:
+      # Receive traces through OTLP (gRPC or HTTP)
+      receivers: [otlp]
+
+      # Apply memory limiting and batching
+      processors: [memory_limiter, batch]
+
+      # Export traces to Tempo
+      exporters: [otlp/tempo]
+
+    # Metrics pipeline
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+
+      # Expose metrics through the Prometheus exporter
+      exporters: [prometheus]
+
+    # Logs pipeline
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+
+      # Export logs to Loki
+      exporters: [otlphttp/loki]
