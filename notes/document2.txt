@@ -375,3 +375,6 @@ All teams follow the same attribute names, making telemetry data consistent.
 - Semantic Conventions = Standard naming rules for telemetry.
 - They improve consistency across teams and programming languages.
 - They make telemetry easier to query, analyze, and compare.
+
+
+added a image please look into that ( ** OpenTelemetry Collector Architecture Infographic )
