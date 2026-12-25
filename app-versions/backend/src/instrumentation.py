@@ -1,25 +1,30 @@
-"""OpenTelemetry metrics pipeline for the FastAPI backend.
+"""OpenTelemetry metrics and traces pipeline for the FastAPI backend.
 
-This file does not define item metrics. It creates the MeterProvider that both
-auto-instrumentation and `metrics.py` write to, then exports those metrics to
-the OpenTelemetry Collector. Prometheus scrapes the Collector, not this app.
+This file does not define item metrics or custom spans. It creates the
+MeterProvider and TracerProvider that auto-instrumentation and `metrics.py`
+write to, then exports that telemetry to the OpenTelemetry Collector.
+Prometheus scrapes the Collector. Grafana reads traces from Tempo.
 """
 
 from fastapi import FastAPI
-from opentelemetry import metrics
+from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.system_metrics import SystemMetricsInstrumentor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 
 def setup_instrumentation() -> None:
-    """Configure the metrics pipeline and start process metrics."""
-    # service.name becomes exported_job in Prometheus.
+    """Configure the metrics and traces pipelines."""
+    # service.name becomes exported_job in Prometheus and the Tempo service name.
     resource = Resource.create({"service.name": "loving-translation-backend"})
 
+    # --- Metrics pipeline ---
     # Send metrics to the Collector container every 10 seconds.
     # Use the Docker service name otel-collector, not localhost.
     metric_reader = PeriodicExportingMetricReader(
@@ -39,8 +44,26 @@ def setup_instrumentation() -> None:
     # Auto-collect process and system metrics: CPU, memory, GC.
     SystemMetricsInstrumentor().instrument()
 
+    # --- Traces pipeline ---
+    # TracerProvider is the traces pipeline. Without it, FastAPIInstrumentor
+    # has nowhere to export HTTP spans.
+    tracer_provider = TracerProvider(resource=resource)
+    tracer_provider.add_span_processor(
+        BatchSpanProcessor(
+            # Use /v1/traces, not /v1/metrics. Batching means a request can take
+            # a few seconds to appear in Grafana Tempo.
+            OTLPSpanExporter(
+                endpoint="http://otel-collector:4318/v1/traces",
+            )
+        )
+    )
+    # Must run before requests are served. main.py calls this at startup,
+    # then instrument_app(app) wraps FastAPI.
+    trace.set_tracer_provider(tracer_provider)
+
 
 def instrument_app(app: FastAPI) -> None:
     """Attach FastAPI auto-instrumentation after the app is created."""
-    # Records HTTP metrics such as request duration, status code, and route.
+    # Records HTTP metrics and, now that a TracerProvider exists, HTTP spans
+    # such as POST /api/items plus ASGI receive/send child spans.
     FastAPIInstrumentor.instrument_app(app)

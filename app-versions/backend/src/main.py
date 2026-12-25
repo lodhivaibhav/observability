@@ -4,8 +4,9 @@ from fastapi.exceptions import RequestValidationError
 
 from src.instrumentation import instrument_app, setup_instrumentation
 
-# Create the metrics pipeline before importing routes or metrics.
+# Create the metrics and traces pipelines before importing routes or metrics.
 # Those modules create meters, and meters need the provider to already exist.
+# The TracerProvider must also exist before instrument_app() wraps FastAPI.
 setup_instrumentation()
 
 from src.metrics import validation_errors_counter
@@ -31,5 +32,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return await request_validation_exception_handler(request, exc)
 
 
-# Wrap the finished app last so HTTP auto-metrics include the routes and handler above.
+# Wrap the finished app last so HTTP auto-metrics and auto-spans include the
+# routes and validation handler above. Do not add a second instrument_app() call.
 instrument_app(app)
