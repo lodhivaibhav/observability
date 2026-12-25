@@ -1,0 +1,46 @@
+# Metrics Instrumentation – OpenTelemetry
+
+### 1. What is Metrics Instrumentation?
+- Metrics instrumentation means adding code to an application to collect numerical measurements about its performance and behavior.
+- OpenTelemetry SDK provides APIs to create and record metrics.
+
+### 2. End-to-End Data Flow
+
+**Step 1: Application (`translation.ts`)**
+- Uses `@opentelemetry/api` to create and record metrics.
+- Example: `counter.add(1, ...)` increments a counter whenever an event occurs.
+
+**Step 2: OTel Meter**
+- Receives measurements from the application.
+- Performs in-memory aggregation of metric data.
+
+**Step 3: PeriodicExportingMetricReader**
+- Collects aggregated metrics at regular intervals (e.g., every 10 seconds).
+- Reads cumulative metric data from the OTel Meter.
+- Exports metrics to the OpenTelemetry Collector using OTLP JSON over HTTP (`POST /v1/metrics`).
+
+**Step 4: OpenTelemetry Collector**
+- Receives metrics from the SDK.
+- Exposes metrics in Prometheus format through the `/metrics` endpoint (port `8889` in the diagram).
+
+**Step 5: Prometheus**
+- Scrapes the Collector's `/metrics` endpoint at regular intervals.
+- Stores the collected metrics for querying and monitoring.
+
+### 3. Important Terms
+- **Counter:** Records values that only increase, such as total requests.
+- **In-memory aggregation:** Combines metric measurements before exporting them.
+- **MetricReader:** Controls when and how metrics are collected from the SDK.
+- **Periodic Export:** Sends metrics at configured time intervals.
+- **OTLP:** OpenTelemetry Protocol used to transfer telemetry data.
+- **Scraping:** Prometheus periodically pulls metrics from an exposed endpoint.
+
+### 4. Complete Data Flow
+
+Application → OTel Meter → PeriodicExportingMetricReader → OTel Collector → Prometheus
+
+### 5. Key Difference
+- OpenTelemetry SDK pushes metrics to the Collector using OTLP.
+- Prometheus pulls metrics from the Collector using scraping.
+
+please look into this image ( ** OpenTelemetry Metrics Instrumentation Cheat Sheet )
