@@ -130,7 +130,7 @@ def delete_item(item_id: Annotated[int, Path(ge=1)]) -> None:
             item_request_duration.record(
                 (time.perf_counter() - start) * 1000,
                 {"operation": "delete"},
-            )
+            )   
             raise HTTPException(status_code=404, detail="Item not found")
         del _items[item_id]
     item_requests_counter.add(1, {"operation": "delete", "status": "success"})

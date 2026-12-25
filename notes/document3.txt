@@ -43,4 +43,9 @@ Application → OTel Meter → PeriodicExportingMetricReader → OTel Collector 
 - OpenTelemetry SDK pushes metrics to the Collector using OTLP.
 - Prometheus pulls metrics from the Collector using scraping.
 
-please look into this image ( ** OpenTelemetry Metrics Instrumentation Cheat Sheet )
+please look into this image ( ** please check this image, OpenTelemetry Metrics Instrumentation Cheat Sheet )
+
+
+
+
+OpenTelemetry Traces architecture ( ** please check this image, OpenTelemetry Traces Instrumentation Flow )

@@ -6,6 +6,8 @@ Course lab for automatic metrics: [lab-metrics-auto.md](lab-metrics-auto.md)
 
 Course lab for manual business metrics: [lab-metrics-manual.md](lab-metrics-manual.md)
 
+Course lab for automatic traces: [lab-traces-auto.md](lab-traces-auto.md)
+
 ## Files
 
 - `src/main.py` — starts the metrics pipeline, creates the FastAPI app, and counts validation errors.
