@@ -2,6 +2,8 @@
 
 Small in-memory items API for local development.
 
+Course lab for automatic metrics: [lab-metrics-auto.md](lab-metrics-auto.md)
+
 ## APIs
 
 - `GET /health`
