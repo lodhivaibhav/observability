@@ -194,15 +194,10 @@ Expected span hierarchy for `POST /api/items`:
 ```
 POST /api/items
   ├─ POST /api/items http receive
+  ├─ save_item
+  ├─ GET
+  ├─ GET
   └─ POST /api/items http send
-```
-
-Expected span hierarchy for `GET /api/items/1`:
-
-```
-GET /api/items/{item_id}
-  ├─ GET /api/items/{item_id} http receive
-  └─ GET /api/items/{item_id} http send
 ```
 
 **What this hierarchy means**
@@ -210,7 +205,9 @@ GET /api/items/{item_id}
 - The parent span is the FastAPI HTTP request.
 - `http receive` is the ASGI event that reads the request body.
 - `http send` is the ASGI event that writes the response.
-- These child spans are created automatically. You do not add them in `routes.py`.
+- `save_item` is the internal helper call. FastAPI auto-instrumentation does not create this span.
+- The two `GET` spans are outbound `requests` calls to the frontend health API and `httpbin.org`.
+- These child spans share the same trace ID as the parent request.
 
 There are no Redis child spans in this backend. The item list lives in process memory.
 

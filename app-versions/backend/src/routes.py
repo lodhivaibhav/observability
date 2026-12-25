@@ -2,7 +2,9 @@ import time
 from threading import Lock
 from typing import Annotated
 
+import requests
 from fastapi import APIRouter, HTTPException, Path
+from opentelemetry import trace
 from pydantic import BaseModel, Field
 
 # Manual business metrics. Auto-instrumentation already records HTTP status and route.
@@ -14,6 +16,7 @@ from src.metrics import (
 )
 
 router = APIRouter(prefix="/api/items", tags=["items"])
+tracer = trace.get_tracer("loving-translation-backend", "1.0.0")
 
 _lock = Lock()
 _items: dict[int, dict[str, str | int]] = {}
@@ -36,6 +39,34 @@ class Item(BaseModel):
     description: str
 
 
+def save_item(name: str, description: str) -> dict[str, str | int]:
+    """Internal helper. The manual span makes this call visible in Tempo."""
+    global _next_id
+    with tracer.start_as_current_span("save_item"):
+        with _lock:
+            item = {
+                "id": _next_id,
+                "name": name,
+                "description": description,
+            }
+            _items[_next_id] = item
+            _next_id += 1
+            return item
+
+
+def call_other_apis() -> None:
+    """Call one in-stack API and one external API with requests."""
+    for url in (
+        "http://frontend:3000/health",
+        "https://httpbin.org/get",
+    ):
+        try:
+            requests.get(url, timeout=5)
+        except requests.RequestException:
+            # Keep the item API working if a downstream call fails.
+            pass
+
+
 @router.get("", response_model=list[Item])
 def list_items() -> list[dict[str, str | int]]:
     start = time.perf_counter()
@@ -52,16 +83,9 @@ def list_items() -> list[dict[str, str | int]]:
 
 @router.post("", response_model=Item, status_code=201)
 def create_item(payload: ItemCreate) -> dict[str, str | int]:
-    global _next_id
     start = time.perf_counter()
-    with _lock:
-        item = {
-            "id": _next_id,
-            "name": payload.name,
-            "description": payload.description,
-        }
-        _items[_next_id] = item
-        _next_id += 1
+    item = save_item(payload.name, payload.description)
+    call_other_apis()
     # A create is both an item operation and a write.
     item_requests_counter.add(1, {"operation": "create", "status": "success"})
     item_writes_counter.add(1, {"operation": "create"})
@@ -85,6 +109,7 @@ def get_item(item_id: Annotated[int, Path(ge=1)]) -> dict[str, str | int]:
             {"operation": "get"},
         )
         raise HTTPException(status_code=404, detail="Item not found")
+    call_other_apis()
     item_requests_counter.add(1, {"operation": "get", "status": "success"})
     item_request_duration.record(
         (time.perf_counter() - start) * 1000,
@@ -130,7 +155,7 @@ def delete_item(item_id: Annotated[int, Path(ge=1)]) -> None:
             item_request_duration.record(
                 (time.perf_counter() - start) * 1000,
                 {"operation": "delete"},
-            )   
+            )
             raise HTTPException(status_code=404, detail="Item not found")
         del _items[item_id]
     item_requests_counter.add(1, {"operation": "delete", "status": "success"})

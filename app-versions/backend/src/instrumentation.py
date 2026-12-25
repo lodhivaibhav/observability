@@ -11,6 +11,7 @@ from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.instrumentation.system_metrics import SystemMetricsInstrumentor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
@@ -60,6 +61,9 @@ def setup_instrumentation() -> None:
     # Must run before requests are served. main.py calls this at startup,
     # then instrument_app(app) wraps FastAPI.
     trace.set_tracer_provider(tracer_provider)
+
+    # Auto-trace outbound requests calls. Must run after the TracerProvider is set.
+    RequestsInstrumentor().instrument()
 
 
 def instrument_app(app: FastAPI) -> None:

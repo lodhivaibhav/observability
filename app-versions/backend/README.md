@@ -13,7 +13,7 @@ Course lab for automatic traces: [lab-traces-auto.md](lab-traces-auto.md)
 - `src/main.py` — starts the metrics and traces pipelines, creates the FastAPI app, and counts validation errors.
 - `src/instrumentation.py` — creates the MeterProvider and TracerProvider, then exports metrics and traces to the Collector.
 - `src/metrics.py` — defines the custom item counters and duration histogram.
-- `src/routes.py` — item APIs. Records the custom metrics around each operation.
+- `src/routes.py` — item APIs. Records the custom metrics, calls an internal helper, and uses `requests` for outbound HTTP.
 - `requirements.txt` — FastAPI packages plus the OpenTelemetry packages.
 - `Dockerfile` — production image. Copies the source into the image.
 - `Dockerfile.dev` — development image. Source is mounted by Compose for reload.
@@ -47,4 +47,13 @@ curl -X POST http://localhost:8000/api/items \
   -d '{"name": "notebook", "description": "course notes"}'
 
 curl http://localhost:8000/api/items
+
+curl http://localhost:8000/api/items/1
 ```
+
+`POST /api/items` also calls the internal `save_item()` helper, then uses `requests` to call:
+- `GET http://frontend:3000/health`
+- `GET https://httpbin.org/get`
+
+Rebuild after `requirements.txt` changes: `docker compose -f compose.dev.yaml up --build`.
+
