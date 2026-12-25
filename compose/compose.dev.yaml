@@ -41,6 +41,20 @@ services:
       - LOG_LEVEL=debug
     command: watchmedo auto-restart --directory=./src --pattern="*.py" --recursive -- python -m src.main
 
+  backend:
+    extends:
+      file: compose.app.yaml
+      service: backend
+    build:
+      context: ../app-versions/backend
+      dockerfile: Dockerfile.dev
+    volumes:
+      - ../app-versions/backend/src:/app/src:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=debug
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+
 volumes:
   worker-models:
 

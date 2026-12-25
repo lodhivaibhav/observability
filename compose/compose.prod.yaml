@@ -22,6 +22,14 @@ services:
       service: worker
     image: lmacademy/web-translator-worker:v1.1.0
 
+  backend:
+    extends:
+      file: compose.app.yaml
+      service: backend
+    build:
+      context: ../app-versions/backend
+      dockerfile: Dockerfile
+
 networks:
   observability:
     driver: bridge
