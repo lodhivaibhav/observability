@@ -49,3 +49,257 @@ please look into this image ( ** please check this image, OpenTelemetry Metrics 
 
 
 OpenTelemetry Traces architecture ( ** please check this image, OpenTelemetry Traces Instrumentation Flow )
+
+
+
+
+
+Python Logging
+
+
+1. WHAT IS A LOGGER?
+- A Logger is a Python object from the logging library.
+- It receives logging requests and creates a LogRecord object.
+- LogRecord contains log information.
+- The logger passes the record to handlers for processing and output.
+- Log data can be serialized into plain strings, JSON, or other formats.
+
+2. WHAT IS A LOG RECORD?
+A LogRecord contains two types of data:
+
+A. User-provided data:
+- Log level (DEBUG, INFO, WARNING, ERROR, CRITICAL).
+- Message (string).
+- Additional data (dictionary).
+
+B. System-provided data:
+- Date/time.
+- Module name and file path.
+- Line number.
+- Exception information / stack trace.
+- Process ID and Thread ID.
+
+- These details are accessible as attributes of the LogRecord object.
+- Not all attributes are always available.
+
+3. HOW IS A LOG CREATED?
+- Logs are created through explicit logging statements in application code.
+- Example:
+  logger.warning("Some warning message", extra={"key": "value"})
+
+- Your code supplies the log level, message and optional extra data.
+- Python logging fills in the remaining information.
+- Logging also supports old-style string formatting (%s, %.2f).
+- Let the logger perform interpolation instead of formatting strings yourself.
+
+Example:
+logger.warning("Message: %s, %.2f", "test", 100.3)
+
+4. ANATOMY OF A LOGGER
+- A logger is an object created from Python's logging library.
+- It receives a logging request and creates a LogRecord.
+- It passes the LogRecord to its handlers.
+- Python provides predefined handlers for different destinations:
+
+  - StreamHandler → Console / stdout / stderr.
+  - FileHandler → Files.
+  - RotatingFileHandler → Rotating log files.
+  - SMTPHandler → Email.
+  - HTTPHandler → HTTP requests.
+  - SocketHandler → Network sockets.
+  - SysLogHandler → Unix syslog.
+  - QueueHandler → Queues.
+
+5. HANDLERS AND FORMATTERS
+HANDLERS:
+- A Handler processes a LogRecord and sends it to a destination.
+- FileHandler sends logs to a file.
+- StreamHandler sends logs to a stream.
+- Custom handlers can also be created.
+- Built-in handlers usually require configuration rather than custom code.
+
+FORMATTERS:
+- A Formatter determines how a LogRecord is transformed into output.
+- It controls the final log format.
+- Custom formatters can be created.
+- Built-in formatters can generate plain-text or JSON-formatted strings.
+- A formatter is attached to a handler.
+
+6. MULTIPLE HANDLERS
+- A single logger can have multiple handlers.
+- Each handler can have its own formatter.
+- The same LogRecord can be sent to multiple destinations.
+
+Example:
+- Send all logs to the console.
+- Send only ERROR and CRITICAL logs to an HTTP endpoint.
+- Send logs to both a file and console.
+
+7. FILTERS
+- Filters are rules that determine whether a handler processes a LogRecord.
+- A filter can be attached to:
+
+  A. Logger:
+     - Applies to records processed by its handlers.
+
+  B. Individual Handler:
+     - Applies only to that specific handler.
+
+Two types of filtering:
+- Log-level filter.
+- Custom filter.
+
+CUSTOM FILTER:
+- A custom filter is a predicate function.
+- It inspects the LogRecord and returns:
+  True  → Process the record.
+  False → Skip the record.
+- Python provides the Filter class for creating custom filters.
+
+8. LOG LEVEL FILTERS
+Log levels have a numerical hierarchy:
+
+CRITICAL = 50
+ERROR    = 40
+WARNING  = 30
+INFO     = 20
+DEBUG    = 10
+NOTSET   = 0
+
+- A handler configured with level X processes records where:
+  LogRecord level >= X
+
+Example:
+- Handler level DEBUG → Processes all levels.
+- Handler level WARNING → Processes WARNING, ERROR and CRITICAL.
+- Handler level ERROR → Processes ERROR and CRITICAL.
+
+LOGGER AND HANDLER LEVELS:
+- A logger can also have its own log level.
+- A record must pass the logger's level and the handler's level.
+- The effective minimum level is determined by both configurations.
+- A logger-level filter can prevent records from reaching handlers.
+
+9. ROOT LOGGER
+- Python creates a base logger called the ROOT LOGGER.
+- It is the parent of other loggers.
+- logging.getLogger() without a name returns the root logger.
+- Logger objects are singleton objects (same name returns the same logger).
+
+Example:
+  import logging
+  logger = logging.getLogger()
+
+- By default, the root logger has no directly attached handlers.
+- If no handler is available, Python uses a lastResort handler.
+- The lastResort handler outputs WARNING and higher messages to stderr.
+
+Disable lastResort:
+  logging.lastResort = None
+
+- Without handlers or lastResort, a message may not be displayed.
+
+
+Remember the complete logging flow:
+
+
+Application Code
+      |
+      v
+    Logger
+      |
+      v
+   LogRecord
+      |
+      v
+    Filters
+      |
+      v
+   Handlers
+      |
+      v
+   Formatters
+      |
+      v
+Console / File / HTTP / Email / Other Destinations
+
+
+Important: Logger creates the logging request, LogRecord stores the information, Handler sends it,
+Formatter controls its output format, and Filter decides whether it should be processed.
+
+
+
+
+Configuring Loggers
+
+Loggers can be configured in code: create the logger, create handlers and formatters, attach the formatter to each handler, then attach handlers to the logger. This is imperative.
+The more common approach is a config dictionary. This is declarative.
+The config does not create the logger. When the logger is created, it is configured from that dictionary.
+JSON or YAML files can be loaded into Python dictionaries. That is the usual way, instead of hardcoding a dict in code.
+File-based config makes it easy to use different settings per environment.
+More advanced options exist, such as a config server.
+Additional Loggers
+
+An app can define multiple loggers, each configured differently.
+Code chooses which logger to send a message to.
+Loggers are created with a unique name:
+logging.getLogger("my_first_logger")
+logging.getLogger("my_second_logger")
+By default, a named logger has default config and no handlers.
+If that name is in the config dictionary, the logger uses those settings.
+Logger instances are singletons. getLogger("loggerA") in module1.py and module2.py returns the same object.
+Logger Hierarchy
+
+Loggers form a tree. The root logger is the top.
+Hierarchy comes from logger names and dot notation.
+Example:
+root
+services
+services.aws
+services.db
+services.db.pgdb
+services.db.redis
+models
+logging.getLogger("services") and logging.getLogger("services.db.redis") sit in that tree.
+Logger names work like namespaces.
+Log Propagation
+
+A log request is sent to a logger.
+If the level and filters allow it, that logger creates a log record.
+If propagation is on, the record is also sent to the parent.
+Propagation is a logger setting. Default is True.
+After a record is created and starts propagating, ancestor loggers handle it regardless of their own level or filters, as long as each ancestor still has propagation enabled.
+Why Propagate Logs?
+
+Example modules: main.py, services/microsvc1.py, services/microsvc2.py
+Typical loggers: services, services.microsvc1, services.microsvc2, or getLogger(__name__)
+Config example:
+root: level debug, handlers [handler1]
+services, services.microsvc1, services.microsvc2: level debug, propagate True
+A debug log to services.microsvc2:
+that logger has no handlers, so it prints nothing
+it propagates to services
+services has no handlers, so it prints nothing
+it propagates to root
+root outputs the log
+To turn off logging for services and all submodules, disable propagation on services.
+Common Pattern
+
+This applies to app logging. Library logging is handled a bit differently.
+Configure the root logger with one or more handlers.
+Do not log to the root logger directly. Use named loggers.
+A line like root - INFO - root logging is not meaningful, especially in a centralized log system.
+Common choices:
+one named logger for the whole app
+named loggers for app sections
+one logger per module: getLogger(__name__)
+Do not create too many loggers. Each one is an extra object with some memory cost.
+Example: an external API package with 20 nested modules. One logger for the whole package is often enough.
+Security Risks
+
+Treat logs as if they will become public.
+Never log sensitive data: credentials, PII, financial info, medical info.
+If sensitive data must be logged, use masking, redacting, or tokenization.
+Redact sensitive fields in a dictionary before logging it.
+For a credit card, log only the last 4 digits.
+Be careful with third-party library logging. Logging a full REST request can leak an auth token.
