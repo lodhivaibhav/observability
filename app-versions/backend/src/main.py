@@ -1,6 +1,8 @@
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 
 from src.instrumentation import instrument_app, setup_instrumentation
 
@@ -11,6 +13,10 @@ setup_instrumentation()
 
 from src.metrics import validation_errors_counter
 from src.routes import router
+
+# Manual tracer for the validation span. FastAPI auto-instrumentation already
+# traces POST /api/items. This tracer names the business rejection step.
+tracer = trace.get_tracer("loving-translation-backend", "1.0.0")
 
 app = FastAPI(title="Translation Backend", version="1.0.0")
 app.include_router(router)
@@ -28,8 +34,14 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     This lives in main.py because FastAPI rejects bad bodies before routes.py runs.
     Example: POST /api/items with {"name": ""} never reaches create_item().
     """
-    validation_errors_counter.add(1, {"error_type": "invalid_payload"})
-    return await request_validation_exception_handler(request, exc)
+    # Manual span so a validation failure is its own business step in Tempo,
+    # under the automatic HTTP span. The with-block ends the span automatically.
+    with tracer.start_as_current_span("validate_request") as span:
+        span.set_attribute("error.type", "invalid_payload")
+        # ERROR status marks this rejected request as a failed business step.
+        span.set_status(Status(StatusCode.ERROR, "Request validation failed"))
+        validation_errors_counter.add(1, {"error_type": "invalid_payload"})
+        return await request_validation_exception_handler(request, exc)
 
 
 # Wrap the finished app last so HTTP auto-metrics and auto-spans include the

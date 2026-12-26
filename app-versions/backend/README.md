@@ -8,12 +8,14 @@ Course lab for manual business metrics: [lab-metrics-manual.md](lab-metrics-manu
 
 Course lab for automatic traces: [lab-traces-auto.md](lab-traces-auto.md)
 
+Course lab for manual traces: [lab-traces-manual.md](lab-traces-manual.md)
+
 ## Files
 
-- `src/main.py` — starts the metrics and traces pipelines, creates the FastAPI app, and counts validation errors.
+- `src/main.py` — starts the metrics and traces pipelines, creates the FastAPI app, counts validation errors, and records a `validate_request` span for rejected payloads.
 - `src/instrumentation.py` — creates the MeterProvider and TracerProvider, then exports metrics and traces to the Collector.
 - `src/metrics.py` — defines the custom item counters and duration histogram.
-- `src/routes.py` — item APIs. Records the custom metrics, calls an internal helper, and uses `requests` for outbound HTTP.
+- `src/routes.py` — item APIs. Records the custom metrics, opens manual business spans, calls an internal helper, and uses `requests` for outbound HTTP.
 - `requirements.txt` — FastAPI packages plus the OpenTelemetry packages.
 - `Dockerfile` — production image. Copies the source into the image.
 - `Dockerfile.dev` — development image. Source is mounted by Compose for reload.

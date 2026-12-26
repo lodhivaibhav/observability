@@ -5,6 +5,7 @@ from typing import Annotated
 import requests
 from fastapi import APIRouter, HTTPException, Path
 from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 from pydantic import BaseModel, Field
 
 # Manual business metrics. Auto-instrumentation already records HTTP status and route.
@@ -16,6 +17,11 @@ from src.metrics import (
 )
 
 router = APIRouter(prefix="/api/items", tags=["items"])
+
+# Manual tracer for business spans. Auto-instrumentation already traces
+# POST /api/items and outbound requests. This tracer names the internal
+# steps those libraries cannot see.
+# The Tempo service name still comes from service.name in instrumentation.py.
 tracer = trace.get_tracer("loving-translation-backend", "1.0.0")
 
 _lock = Lock()
@@ -42,7 +48,12 @@ class Item(BaseModel):
 def save_item(name: str, description: str) -> dict[str, str | int]:
     """Internal helper. The manual span makes this call visible in Tempo."""
     global _next_id
-    with tracer.start_as_current_span("save_item"):
+    # start_as_current_span creates a child of the current span (create_item).
+    # The with-block ends the span automatically, even if an error is raised.
+    with tracer.start_as_current_span("save_item") as span:
+        # Business attributes. HTTP auto-spans do not know the item name or id.
+        span.set_attribute("item.name", name)
+        span.set_attribute("item.description_length", len(description))
         with _lock:
             item = {
                 "id": _next_id,
@@ -51,20 +62,34 @@ def save_item(name: str, description: str) -> dict[str, str | int]:
             }
             _items[_next_id] = item
             _next_id += 1
-            return item
+        span.set_attribute("item.id", item["id"])
+        # Mark this business step as successful in Tempo.
+        span.set_status(Status(StatusCode.OK))
+        return item
 
 
 def call_other_apis() -> None:
     """Call one in-stack API and one external API with requests."""
-    for url in (
-        "http://frontend:3000/health",
-        "https://httpbin.org/get",
-    ):
-        try:
-            requests.get(url, timeout=5)
-        except requests.RequestException:
-            # Keep the item API working if a downstream call fails.
-            pass
+    # Parent span that groups the two outbound calls. RequestsInstrumentor
+    # still creates the automatic GET child spans under this span.
+    with tracer.start_as_current_span("call_other_apis") as span:
+        for url in (
+            "http://frontend:3000/health",
+            "https://httpbin.org/get",
+        ):
+            try:
+                response = requests.get(url, timeout=5)
+                # Record the downstream result as a custom attribute on this span.
+                span.set_attribute(f"downstream.{url}.status_code", response.status_code)
+            except requests.RequestException as exc:
+                # Keep the item API working if a downstream call fails.
+                # record_exception stores the error details as a span event.
+                # set_status(ERROR) marks the span as failed so Tempo can show it red.
+                span.record_exception(exc)
+                span.set_status(Status(StatusCode.ERROR, str(exc)))
+        # Leave a previous ERROR in place. Only mark OK if every call succeeded.
+        if span.status.status_code != StatusCode.ERROR:
+            span.set_status(Status(StatusCode.OK))
 
 
 @router.get("", response_model=list[Item])
@@ -84,8 +109,28 @@ def list_items() -> list[dict[str, str | int]]:
 @router.post("", response_model=Item, status_code=201)
 def create_item(payload: ItemCreate) -> dict[str, str | int]:
     start = time.perf_counter()
-    item = save_item(payload.name, payload.description)
-    call_other_apis()
+    # Parent business span for the whole create. Nested start_as_current_span
+    # calls become children of create_item, under the auto POST /api/items span.
+    with tracer.start_as_current_span("create_item") as span:
+        span.set_attribute("item.name", payload.name)
+        span.set_attribute("item.name_length", len(payload.name))
+        span.set_attribute("item.has_description", bool(payload.description))
+
+        # Nested manual span for the business validation step.
+        with tracer.start_as_current_span("validate_item") as validation_span:
+            cleaned_name = payload.name.strip()
+            validation_span.set_attribute("item.name_length", len(cleaned_name))
+            if not cleaned_name:
+                validation_span.set_status(Status(StatusCode.ERROR, "Empty name"))
+                raise HTTPException(status_code=400, detail="Name required")
+            validation_span.set_status(Status(StatusCode.OK))
+
+        # These helpers open their own child spans: save_item and call_other_apis.
+        item = save_item(cleaned_name, payload.description)
+        call_other_apis()
+        span.set_attribute("item.id", item["id"])
+        span.set_status(Status(StatusCode.OK))
+
     # A create is both an item operation and a write.
     item_requests_counter.add(1, {"operation": "create", "status": "success"})
     item_writes_counter.add(1, {"operation": "create"})
