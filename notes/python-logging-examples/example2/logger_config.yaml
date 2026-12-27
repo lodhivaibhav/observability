@@ -1,0 +1,50 @@
+---
+version: 1  # this is needed, and is always 1 (at least at this time)
+disable_existing_loggers: true  # turn off any existing loggers - this is the default, so don't actually need this
+
+# formatters:
+# A formatter decides how a LogRecord is turned into the final text that gets printed or written.
+# It does not send the log anywhere. A handler uses the formatter, then sends the already-formatted text
+# to a destination such as the console or a file.
+# You can define one or more formatters. The names are yours to choose. Here the formatter is named `simple`.
+# A handler later points to this name with `formatter: simple`.
+formatters:
+  simple:
+    # style chooses the placeholder syntax used in `format`.
+    # "{" means fields are written as {asctime}, {name}, {levelname}, {message}.
+    # Other styles are "%" for old %(name)s fields, and "$" for ${name} fields.
+    style: "{"
+    # format is the template for one log line.
+    # {asctime}   = date and time of the log
+    # {name}      = logger name, for example `app`
+    # {levelname} = DEBUG, INFO, WARNING, ERROR, or CRITICAL
+    # {message}   = the text passed to logger.info("...")
+    # "SIMPLE FORMATTER: " is just a label added at the start of the line.
+    format: "SIMPLE FORMATTER: {asctime} - {name} - {levelname} - {message}"
+
+
+
+# Define one or more handlers
+# You can name them whatever you want, here I chose to name it `console`
+handlers:
+  console:
+    # a handler have formatter
+    # we can attach only one formatter to a handler
+    formatter: simple
+    class: logging.StreamHandler
+    stream: ext://sys.stdout
+
+# Configure root logger, and app logger
+loggers:
+  root:
+    level: DEBUG
+    # a logger can have multiple handlers
+    handlers: [console]
+
+  # app has no handlers. propagate defaults to True.
+  # Accepted means the message passes app's level check.
+  # app is INFO, so DEBUG is rejected and never reaches root.
+  # INFO and higher are accepted, then go up to root,
+  # which has the console handler.
+  app:
+    level: INFO

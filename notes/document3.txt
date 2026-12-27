@@ -412,3 +412,7 @@ Diagram: safe vs unsafe logging
         +--> log everything --------> token / password in logs
         |
         +--> redact or mask --------> safe log line
+
+
+
+added a folder to understand python logging ( ** python logging examples )
