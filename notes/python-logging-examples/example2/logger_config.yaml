@@ -33,18 +33,52 @@ handlers:
     formatter: simple
     class: logging.StreamHandler
     stream: ext://sys.stdout
+    # No level is set on console, so this handler uses NOTSET.
+    # NOTSET means the handler does not drop records by level.
+    # Any record that reaches this handler can be printed.
+
+  # Second handler. A logger can send the same record to more than one handler.
+  # This one writes to a file instead of the console.
+  file:
+    class: logging.FileHandler
+    # filename is created in the current working directory when the example runs.
+    filename: app.log
+    formatter: simple
+    # Handler level is separate from logger level.
+    # This handler only writes records whose level is WARNING or higher.
+    # INFO can still go to console, but it will not be written to app.log.
+    level: WARNING
 
 # Configure root logger, and app logger
 loggers:
   root:
     level: DEBUG
     # a logger can have multiple handlers
-    handlers: [console]
+    # console prints INFO and higher that reach root
+    # file writes only WARNING and higher
+    handlers: [console, file]
+
+    # VERY VERY IMPPORTANT
+
+    # Note: if root level is changed to WARNING, INFO from app can still print.
+    # app accepts INFO and higher, then propagates the record to root.
+    # During propagation, root's own logger level is not checked again.
+    # Each handler still applies its own level, though.
+    # console has no level, so INFO from app still prints on the console.
+    # file is WARNING, so INFO from app is not written to app.log.
+    # WARNING from app reaches root and passes both handlers.
+    # DEBUG still does not print, because app is INFO and rejects DEBUG first.
+    # A direct root.info(...) call would not print or write anywhere,
+    # because that record is created by root itself, so root's WARNING
+    # level would reject it before any handler sees it.
+
 
   # app has no handlers. propagate defaults to True.
   # Accepted means the message passes app's level check.
   # app is INFO, so DEBUG is rejected and never reaches root.
-  # INFO and higher are accepted, then go up to root,
-  # which has the console handler.
+  # INFO and higher are accepted, then go up to root.
+  # Root then gives the record to both handlers.
+  # console prints INFO and higher.
+  # file writes only WARNING and higher.
   app:
     level: INFO
