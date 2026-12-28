@@ -44,7 +44,12 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         validation_errors_counter.add(1, {"error_type": "invalid_payload"})
         logger.warning(
             "Request validation failed",
-            extra={"reason": "invalid_payload", "error_count": len(exc.errors())},
+            extra={
+                "reason": "invalid_payload",
+                "error_count": len(exc.errors()),
+                "path": request.url.path,
+                "client_ip": request.client.host if request.client else "unknown",
+            },
         )
         return await request_validation_exception_handler(request, exc)
 

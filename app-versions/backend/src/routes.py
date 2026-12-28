@@ -65,6 +65,14 @@ def save_item(name: str, description: str) -> dict[str, str | int]:
             _items[_next_id] = item
             _next_id += 1
         span.set_attribute("item.id", item["id"])
+        logger.debug(
+            "Item saved",
+            extra={
+                "item_id": item["id"],
+                "item_name": name,
+                "description_length": len(description),
+            },
+        )
         # Mark this business step as successful in Tempo.
         span.set_status(Status(StatusCode.OK))
         return item
@@ -83,6 +91,16 @@ def call_other_apis() -> None:
                 response = requests.get(url, timeout=5)
                 # Record the downstream result as a custom attribute on this span.
                 span.set_attribute(f"downstream.{url}.status_code", response.status_code)
+                if response.ok:
+                    logger.info(
+                        "Downstream call completed",
+                        extra={"url": url, "status_code": response.status_code},
+                    )
+                else:
+                    logger.warning(
+                        "Downstream call returned an error",
+                        extra={"url": url, "status_code": response.status_code},
+                    )
             except requests.RequestException as exc:
                 # Keep the item API working if a downstream call fails.
                 # record_exception stores the error details as a span event.
@@ -131,6 +149,10 @@ def create_item(payload: ItemCreate) -> dict[str, str | int]:
                     extra={"reason": "empty_name"},
                 )
                 raise HTTPException(status_code=400, detail="Name required")
+            logger.debug(
+                "Item validation passed",
+                extra={"item_name": cleaned_name, "name_length": len(cleaned_name)},
+            )
             validation_span.set_status(Status(StatusCode.OK))
 
         # These helpers open their own child spans: save_item and call_other_apis.
