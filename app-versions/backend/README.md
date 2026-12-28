@@ -14,6 +14,8 @@ Course lab for automatic logs: [lab-logs-auto.md](lab-logs-auto.md)
 
 Course lab for manual logs: [lab-logs-manual.md](lab-logs-manual.md)
 
+Course lab for log-to-trace correlation: [lab-logs-traces-correlation.md](lab-logs-traces-correlation.md)
+
 ## Files
 
 - `src/main.py` — starts the metrics and traces pipelines, creates the FastAPI app, counts validation errors, and records a `validate_request` span for rejected payloads.
