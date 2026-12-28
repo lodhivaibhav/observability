@@ -10,10 +10,13 @@ Course lab for automatic traces: [lab-traces-auto.md](lab-traces-auto.md)
 
 Course lab for manual traces: [lab-traces-manual.md](lab-traces-manual.md)
 
+Course lab for automatic logs: [lab-logs-auto.md](lab-logs-auto.md)
+
 ## Files
 
 - `src/main.py` — starts the metrics and traces pipelines, creates the FastAPI app, counts validation errors, and records a `validate_request` span for rejected payloads.
-- `src/instrumentation.py` — creates the MeterProvider and TracerProvider, then exports metrics and traces to the Collector.
+- `src/instrumentation.py` — creates the MeterProvider, TracerProvider, and LoggerProvider, then exports metrics, traces, and logs to the Collector.
+- `src/logger.py` — shared logger with JSON console output.
 - `src/metrics.py` — defines the custom item counters and duration histogram.
 - `src/routes.py` — item APIs. Records the custom metrics, opens manual business spans, calls an internal helper, and uses `requests` for outbound HTTP.
 - `requirements.txt` — FastAPI packages plus the OpenTelemetry packages.

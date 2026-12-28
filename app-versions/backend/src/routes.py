@@ -8,6 +8,8 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 from pydantic import BaseModel, Field
 
+from src.logger import logger
+
 # Manual business metrics. Auto-instrumentation already records HTTP status and route.
 # These counters record item-specific outcomes such as create, update, and not_found.
 from src.metrics import (
@@ -87,6 +89,7 @@ def call_other_apis() -> None:
                 # set_status(ERROR) marks the span as failed so Tempo can show it red.
                 span.record_exception(exc)
                 span.set_status(Status(StatusCode.ERROR, str(exc)))
+                logger.exception("Downstream call failed", extra={"url": url})
         # Leave a previous ERROR in place. Only mark OK if every call succeeded.
         if span.status.status_code != StatusCode.ERROR:
             span.set_status(Status(StatusCode.OK))
@@ -103,6 +106,7 @@ def list_items() -> list[dict[str, str | int]]:
         (time.perf_counter() - start) * 1000,
         {"operation": "list"},
     )
+    logger.info("Items listed", extra={"item_count": len(items)})
     return items
 
 
@@ -122,6 +126,10 @@ def create_item(payload: ItemCreate) -> dict[str, str | int]:
             validation_span.set_attribute("item.name_length", len(cleaned_name))
             if not cleaned_name:
                 validation_span.set_status(Status(StatusCode.ERROR, "Empty name"))
+                logger.warning(
+                    "Validation failed: empty name",
+                    extra={"reason": "empty_name"},
+                )
                 raise HTTPException(status_code=400, detail="Name required")
             validation_span.set_status(Status(StatusCode.OK))
 
@@ -129,6 +137,10 @@ def create_item(payload: ItemCreate) -> dict[str, str | int]:
         item = save_item(cleaned_name, payload.description)
         call_other_apis()
         span.set_attribute("item.id", item["id"])
+        logger.info(
+            "Item created",
+            extra={"item_id": item["id"], "item_name": cleaned_name},
+        )
         span.set_status(Status(StatusCode.OK))
 
     # A create is both an item operation and a write.
@@ -153,6 +165,7 @@ def get_item(item_id: Annotated[int, Path(ge=1)]) -> dict[str, str | int]:
             (time.perf_counter() - start) * 1000,
             {"operation": "get"},
         )
+        logger.warning("Item not found", extra={"operation": "get", "item_id": item_id})
         raise HTTPException(status_code=404, detail="Item not found")
     call_other_apis()
     item_requests_counter.add(1, {"operation": "get", "status": "success"})
@@ -160,6 +173,7 @@ def get_item(item_id: Annotated[int, Path(ge=1)]) -> dict[str, str | int]:
         (time.perf_counter() - start) * 1000,
         {"operation": "get"},
     )
+    logger.info("Item fetched", extra={"item_id": item_id})
     return item
 
 
@@ -177,6 +191,10 @@ def update_item(
                 (time.perf_counter() - start) * 1000,
                 {"operation": "update"},
             )
+            logger.warning(
+                "Item not found",
+                extra={"operation": "update", "item_id": item_id},
+            )
             raise HTTPException(status_code=404, detail="Item not found")
         if payload.name is not None:
             item["name"] = payload.name
@@ -187,6 +205,10 @@ def update_item(
     item_request_duration.record(
         (time.perf_counter() - start) * 1000,
         {"operation": "update"},
+    )
+    logger.info(
+        "Item updated",
+        extra={"item_id": item_id, "item_name": item["name"]},
     )
     return item
 
@@ -201,6 +223,10 @@ def delete_item(item_id: Annotated[int, Path(ge=1)]) -> None:
                 (time.perf_counter() - start) * 1000,
                 {"operation": "delete"},
             )
+            logger.warning(
+                "Item not found",
+                extra={"operation": "delete", "item_id": item_id},
+            )
             raise HTTPException(status_code=404, detail="Item not found")
         del _items[item_id]
     item_requests_counter.add(1, {"operation": "delete", "status": "success"})
@@ -209,3 +235,4 @@ def delete_item(item_id: Annotated[int, Path(ge=1)]) -> None:
         (time.perf_counter() - start) * 1000,
         {"operation": "delete"},
     )
+    logger.info("Item deleted", extra={"item_id": item_id})

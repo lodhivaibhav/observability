@@ -11,6 +11,7 @@ from src.instrumentation import instrument_app, setup_instrumentation
 # The TracerProvider must also exist before instrument_app() wraps FastAPI.
 setup_instrumentation()
 
+from src.logger import logger
 from src.metrics import validation_errors_counter
 from src.routes import router
 
@@ -41,9 +42,15 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         # ERROR status marks this rejected request as a failed business step.
         span.set_status(Status(StatusCode.ERROR, "Request validation failed"))
         validation_errors_counter.add(1, {"error_type": "invalid_payload"})
+        logger.warning(
+            "Request validation failed",
+            extra={"reason": "invalid_payload", "error_count": len(exc.errors())},
+        )
         return await request_validation_exception_handler(request, exc)
 
 
 # Wrap the finished app last so HTTP auto-metrics and auto-spans include the
 # routes and validation handler above. Do not add a second instrument_app() call.
 instrument_app(app)
+
+logger.info("Backend started", extra={"port": 8000})
