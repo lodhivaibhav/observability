@@ -37,6 +37,10 @@ services:
       - REDIS_PORT=6379
       - LOG_LEVEL=info
       - SOURCE_LANGUAGE=en
+      # Names the worker in Prometheus as exported_job="translation-worker".
+      - OTEL_SERVICE_NAME=translation-worker
+      # Collector address on the app network. The /v1/metrics path is added in code.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
     depends_on:
       redis:
         condition: service_healthy
