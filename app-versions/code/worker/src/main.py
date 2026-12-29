@@ -38,8 +38,8 @@ def main() -> None:
     signal.signal(signal.SIGTERM, handle_shutdown)
     signal.signal(signal.SIGINT, handle_shutdown)
 
-    # Start the metrics pipeline before Redis or the translator run.
-    # SystemMetricsInstrumentor then has a MeterProvider to write to.
+    # Start metrics, logs, and traces before Redis or the translator run.
+    # RedisInstrumentor can then create spans for Redis commands.
     setup_instrumentation()
 
     # Load configuration
