@@ -1,0 +1,331 @@
+# Context Propagation – OpenTelemetry
+
+### 1. What is Context Propagation?
+- Context propagation is how one service passes the current trace to the next service.
+- Without it, each service creates its own trace. Tempo then shows separate traces instead of one request.
+- The shared information is the trace ID and the parent span ID.
+- The next service uses that information so its span becomes a child of the previous span.
+
+### 2. Why This Matters in This Project
+- The FastAPI backend already continues a trace automatically when another service calls it over HTTP.
+- The translation worker does not receive an HTTP request. It reads a job from Redis.
+- A Redis message has no HTTP headers, so OpenTelemetry cannot continue the trace by itself.
+- The producer must put the trace context inside the job payload, and the worker must read it back.
+
+```
+HTTP call
+  FastAPI / frontend  --traceparent header-->  next service
+  Automatic. The instrumentor adds and reads the header.
+
+Redis queue
+  producer  --job JSON with _traceContext-->  worker
+  Manual. Redis has no headers, so the context travels in the payload.
+```
+
+### 3. The traceparent Value
+- W3C Trace Context uses one string named `traceparent`.
+- Example:
+
+```text
+00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
+```
+
+| Part | Example | Meaning |
+|---|---|---|
+| version | `00` | Current format. Always `00`. |
+| trace-id | `0af7651916cd43dd8448eb211c80319c` | Unique ID for the whole distributed trace. 128-bit, 32 hex characters. |
+| parent-span-id | `b7ad6b7169203331` | ID of the span that sent this request. 64-bit, 16 hex characters. |
+| trace-flags | `01` | Sampling decision. `01` means sampled, `00` means not sampled. |
+
+- Every span in one request shares the same trace ID.
+- The parent span ID changes at each hop. It points at the span that is calling the next service.
+
+### 4. Automatic Context Propagation
+- Automatic propagation happens when the communication channel has a standard place for headers.
+- HTTP: the instrumentor adds a `traceparent` header to the outgoing request and reads it on the incoming request.
+- gRPC: the same idea, using gRPC metadata.
+- In this project, FastAPI auto-instrumentation and the `requests` instrumentor already do this for HTTP.
+- You do not write `traceparent` by hand for normal HTTP calls.
+
+**Incoming FastAPI request**
+
+```text
+Client
+  GET /api/items/1
+  traceparent: 00-<trace-id>-<parent-span-id>-01
+        |
+        v
+FastAPIInstrumentor reads the header
+        |
+        v
+The backend span uses the same trace ID
+and becomes a child of the caller's span
+```
+
+**Outgoing HTTP call from FastAPI**
+
+The backend already uses `requests` to call other APIs. `RequestsInstrumentor` injects the header automatically:
+
+```python
+# No manual traceparent code is required here.
+# RequestsInstrumentor adds the header before the request is sent.
+response = requests.get("http://frontend:3000/health", timeout=5)
+```
+
+The called service, if it is also instrumented, reads that header and continues the same trace.
+
+### 5. Manual Context Propagation
+- Use manual propagation when the message has no headers.
+- Examples: Redis queue, background job, or any payload passed through storage.
+- The steps are:
+  1. Read the active span.
+  2. Write its trace context into the message.
+  3. Send the message.
+  4. On the other side, read that context back.
+  5. Start the next span with that context as the parent.
+
+```text
+Active span
+    |
+    v
+propagation.inject(...)     # write traceparent into a carrier dict
+    |
+    v
+Add the carrier to the message payload
+    |
+    v
+Send the message, for example LPUSH to Redis
+    |
+    v
+Worker reads the message
+    |
+    v
+propagation.extract(...)    # rebuild the remote context
+    |
+    v
+Start a CONSUMER span with that context
+```
+
+### 6. Producer Side in Python
+- The producer is whichever service puts the job on the queue.
+- In the course app, that producer is the Node.js frontend. The same idea in Python looks like this.
+- `propagation.inject()` fills a dictionary. It does not send anything by itself.
+- `_traceContext` is just a field name. The worker must read the same field.
+
+```python
+import json
+
+from opentelemetry import propagate
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+
+# Default propagator already uses W3C traceparent.
+# TraceContextTextMapPropagator is the same format, shown here for clarity.
+propagator = TraceContextTextMapPropagator()
+
+def enqueue_job(redis_client, job: dict) -> None:
+    # Empty carrier. inject() writes traceparent into it.
+    trace_context: dict[str, str] = {}
+    propagator.inject(trace_context)
+    # Equivalent shorter form:
+    # propagate.inject(trace_context)
+
+    # Redis cannot carry HTTP headers, so the context goes inside the JSON body.
+    payload = {
+        **job,
+        "_traceContext": trace_context,
+    }
+    redis_client.lpush("translation_queue", json.dumps(payload))
+```
+
+After inject, `_traceContext` looks like:
+
+```json
+{
+  "jobId": "job-1",
+  "text": "Hello world",
+  "_traceContext": {
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+  }
+}
+```
+
+- Call this while a span is active. If no span is active, the injected context is empty and the worker starts a new trace.
+- In FastAPI, a span is already active during a request because `FastAPIInstrumentor` creates the HTTP span.
+
+### 7. Consumer Side in Python
+- The worker reads the job, extracts the remote context, and starts a child span.
+- `SpanKind.CONSUMER` marks this span as work taken from a queue.
+- If `_traceContext` is missing, `extract()` returns an empty context. Processing still continues, but the span starts a new trace.
+
+```python
+from opentelemetry import propagate, trace
+from opentelemetry.trace import SpanKind
+
+tracer = trace.get_tracer("translation-worker")
+
+def process_job(job: dict) -> None:
+    # Read the context the producer stored in the payload.
+    remote_ctx = propagate.extract(job.get("_traceContext", {}))
+
+    # context=remote_ctx makes this span a child of the producer span.
+    with tracer.start_as_current_span(
+        "process_translation_job",
+        context=remote_ctx,
+        kind=SpanKind.CONSUMER,
+        attributes={
+            "translation.job_id": job.get("jobId"),
+            "translation.session_id": job.get("sessionId"),
+            "translation.target_language": job.get("targetLanguage"),
+        },
+    ):
+        # Redis spans created inside this block become children of
+        # process_translation_job, and logs written here get the same trace_id.
+        translate_and_publish(job)
+```
+
+### 8. What Changes in Tempo
+- Before propagation, the frontend trace and the worker `BRPOP` / `PUBLISH` spans are separate traces.
+- After propagation, one trace contains both sides:
+
+```text
+POST /api/translate                         frontend
+  └─ create_translation_session
+       └─ enqueue job                       trace context written into the job
+            └─ process_translation_job      worker, same trace ID
+                 ├─ BRPOP
+                 └─ PUBLISH
+```
+
+- The worker spans must use the extracted context. Calling `RedisInstrumentor` alone only creates Redis spans. It does not connect them to the producer.
+- Logs written inside `process_translation_job` also get that trace ID, so Loki and Tempo can be linked.
+
+### 9. Automatic vs Manual
+
+| | Automatic | Manual |
+|---|---|---|
+| When to use | HTTP or gRPC | Queue, Redis, or any message without headers |
+| Where the context travels | `traceparent` header or gRPC metadata | A field inside the message, such as `_traceContext` |
+| Who adds it | FastAPI, requests, or gRPC instrumentor | Your code calls `propagate.inject()` |
+| Who reads it | The receiving service's instrumentor | Your code calls `propagate.extract()` |
+| Code you write | Usually none | Inject on send, extract on receive |
+
+### 10. Common Mistakes
+- Injecting after the span has ended. The active span must still be open.
+- Storing the context only in a local variable and not putting it in the message.
+- Extracting the context but starting the span without `context=remote_ctx`. The worker then starts a new trace.
+- Expecting Redis auto-instrumentation to propagate context. It creates spans for Redis commands. It does not copy the producer trace into the job.
+- Using a different field name on each side. The producer and consumer must agree on `_traceContext`.
+
+### 11. Important Terms
+- **Trace context:** The trace ID, parent span ID, and flags needed to continue a trace.
+- **traceparent:** The W3C header or value that carries that context.
+- **Inject:** Write the active context into a carrier, such as headers or a dictionary.
+- **Extract:** Read a carrier and rebuild the remote context.
+- **Carrier:** The object that holds the propagated values. For HTTP this is the headers. For a queue this can be `_traceContext`.
+- **SpanKind.CONSUMER:** A span that processes a message received from a queue.
+- **Remote parent:** The producer span, which ran in another process. The worker span uses it as its parent.
+
+### 12. Practice Flow To Build
+- Goal: learn manual propagation with two FastAPI services and Redis.
+- Automatic HTTP propagation will not connect these services, because they do not call each other over HTTP.
+- The job travels only through Redis, so the trace context must be written into the JSON.
+
+```text
+curl POST /api/jobs
+        |
+        v
+backend  (port 8000)
+  start enqueue_job span
+  inject trace context into _traceContext
+  LPUSH the job JSON to Redis list backend:jobs
+        |
+        v
+Redis
+  holds the job
+        |
+        v
+another-backend  (port 8001)
+  BRPOP the job
+  extract _traceContext
+  start process_job as a child of enqueue_job
+```
+
+### 13. Steps
+1. Add Redis access to the existing backend.
+   - Add the `redis` package.
+   - Give the backend `REDIS_HOST`, `REDIS_PORT`, and the queue name `backend:jobs`.
+   - Make the backend wait for Redis before it starts.
+
+2. Add `POST /api/jobs` to the backend.
+   - Accept a small JSON body, for example `{"text": "hello"}`.
+   - Open a `enqueue_job` span with `SpanKind.PRODUCER`.
+   - While that span is active, call `propagate.inject()` and store the result in `_traceContext`.
+   - Push the job JSON onto `backend:jobs`.
+   - Return the job ID. Do not call `another-backend` over HTTP.
+
+3. Create `app-versions/another-backend`.
+   - FastAPI app with `GET /health` on port `8001`.
+   - A background loop that waits on Redis with `BRPOP`.
+   - OpenTelemetry traces exported to the Collector, with service name `another-backend`.
+
+4. Process each job with manual extraction.
+   - Read `_traceContext` from the job.
+   - Call `propagate.extract()`.
+   - Start `process_job` with that context and `SpanKind.CONSUMER`.
+   - If `_traceContext` is missing, still process the job. The span will start a new trace.
+
+5. Add `another-backend` to Compose.
+   - Put it on the `app` network with Redis and the Collector.
+   - Publish port `8001`.
+   - In development, mount `src/` so code changes reload.
+
+6. Keep the existing item APIs and the translation frontend/worker unchanged.
+   - `backend:jobs` is a separate Redis list from `translation:queue`.
+
+### 14. How To Check It
+```bash
+curl -X POST http://localhost:8000/api/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"text": "hello"}'
+```
+
+- In Tempo, search for `loving-translation-backend`.
+- Open the `POST /api/jobs` trace.
+- Expected shape:
+
+```text
+POST /api/jobs                         loving-translation-backend
+  └─ enqueue_job                       loving-translation-backend
+       └─ process_job                  another-backend
+```
+
+- Both spans must share the same trace ID.
+- If `process_job` appears as its own trace, `_traceContext` was not injected or not extracted.
+
+### 15. Which File To Read First
+Start with the sender, then follow the job to the receiver.
+
+1. `app-versions/backend/src/jobs.py`
+   - Start here.
+   - This is where `POST /api/jobs` creates the job, opens `enqueue_job`, and pushes it to Redis.
+   - The commented block is the sender side of propagation: `propagate.inject()` and `_traceContext`.
+
+2. `app-versions/another-backend/src/consumer.py`
+   - Read this second.
+   - This is where `BRPOP` takes the job off Redis and `process_job` runs.
+   - The commented block is the receiver side: `propagate.extract()` and `context=remote_ctx`.
+
+3. `app-versions/another-backend/src/main.py`
+   - Read this to see how the consumer thread starts with the FastAPI app.
+   - Port `8001` is only for `GET /health`. Jobs do not arrive on that port.
+
+4. `app-versions/backend/src/instrumentation.py` and `app-versions/another-backend/src/instrumentation.py`
+   - Read these last.
+   - They show that Redis auto-instrumentation only creates command spans.
+   - Those spans do not carry the trace from one service to the other.
+
+5. `compose/compose.app.yaml`
+   - Optional.
+   - Shows `JOB_QUEUE=backend:jobs` and that both services can reach Redis.
+
+Read `jobs.py` and `consumer.py` as a pair. One writes the job, the other reads it.

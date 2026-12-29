@@ -15,6 +15,7 @@ from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExp
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.logging import LoggingInstrumentor
+from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.instrumentation.system_metrics import SystemMetricsInstrumentor
 from opentelemetry.sdk._logs import LoggerProvider
@@ -72,6 +73,15 @@ def setup_instrumentation() -> None:
 
     # Auto-trace outbound requests calls. Must run after the TracerProvider is set.
     RequestsInstrumentor().instrument()
+
+    # ------------------------------------------------------------------
+    # REDIS INSTRUMENTATION
+    # Records Redis commands such as LPUSH as spans.
+    # This does not send the trace to another-backend.
+    # Redis messages have no headers, so jobs.py must copy the trace
+    # into the job JSON. That manual step is separate from this line.
+    # ------------------------------------------------------------------
+    RedisInstrumentor().instrument()
 
     # --- Logs pipeline ---
     # Set the root log level and the JSON console handler.

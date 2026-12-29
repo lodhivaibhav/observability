@@ -11,6 +11,7 @@ from src.instrumentation import instrument_app, setup_instrumentation
 # The TracerProvider must also exist before instrument_app() wraps FastAPI.
 setup_instrumentation()
 
+from src.jobs import router as jobs_router
 from src.logger import logger
 from src.metrics import validation_errors_counter
 from src.routes import router
@@ -21,6 +22,10 @@ tracer = trace.get_tracer("loving-translation-backend", "1.0.0")
 
 app = FastAPI(title="Translation Backend", version="1.0.0")
 app.include_router(router)
+# POST /api/jobs writes to Redis list backend:jobs.
+# another-backend reads that list. See src/jobs.py for the queue
+# and the manual trace-context fields.
+app.include_router(jobs_router)
 
 
 @app.get("/health")

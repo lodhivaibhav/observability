@@ -23,6 +23,7 @@ Course lab for log-to-trace correlation: [lab-logs-traces-correlation.md](lab-lo
 - `src/logger.py` — shared logger with JSON console output.
 - `src/metrics.py` — defines the custom item counters and duration histogram.
 - `src/routes.py` — item APIs. Records the custom metrics, opens manual business spans, calls an internal helper, and uses `requests` for outbound HTTP.
+- `src/jobs.py` — queues a job on Redis and injects the current trace into `_traceContext` for `another-backend`.
 - `requirements.txt` — FastAPI packages plus the OpenTelemetry packages.
 - `Dockerfile` — production image. Copies the source into the image.
 - `Dockerfile.dev` — development image. Source is mounted by Compose for reload.
@@ -35,6 +36,7 @@ Course lab for log-to-trace correlation: [lab-logs-traces-correlation.md](lab-lo
 - `GET /api/items/{id}`
 - `PUT /api/items/{id}`
 - `DELETE /api/items/{id}`
+- `POST /api/jobs`
 
 Interactive docs: http://localhost:8000/docs
 
@@ -58,6 +60,10 @@ curl -X POST http://localhost:8000/api/items \
 curl http://localhost:8000/api/items
 
 curl http://localhost:8000/api/items/1
+
+curl -X POST http://localhost:8000/api/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"text": "hello"}'
 ```
 
 `POST /api/items` also calls the internal `save_item()` helper, then uses `requests` to call:

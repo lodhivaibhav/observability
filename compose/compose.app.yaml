@@ -58,6 +58,43 @@ services:
     environment:
       - PORT=8000
       - LOG_LEVEL=info
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      # ----------------------------------------------------------
+      # REDIS QUEUE FOR another-backend
+      # backend LPUSH jobs onto this list.
+      # another-backend BRPOP reads the same list.
+      # This is not translation:queue, which belongs to the worker.
+      # The trace is not carried by Redis. It has to be written
+      # into the job JSON by the backend.
+      # ----------------------------------------------------------
+      - JOB_QUEUE=backend:jobs
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - app
+    restart: unless-stopped
+
+  # Consumer for the practice queue backend -> Redis -> another-backend.
+  # It does not receive jobs over HTTP. It waits on Redis list backend:jobs.
+  another-backend:
+    container_name: another-backend
+    build:
+      context: ../app-versions/another-backend
+      dockerfile: Dockerfile
+    ports:
+      - '8001:8001'
+    environment:
+      - PORT=8001
+      - LOG_LEVEL=info
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - JOB_QUEUE=backend:jobs
+      - OTEL_SERVICE_NAME=another-backend
+    depends_on:
+      redis:
+        condition: service_healthy
     networks:
       - app
     restart: unless-stopped

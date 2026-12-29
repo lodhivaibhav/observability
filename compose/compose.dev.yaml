@@ -55,6 +55,22 @@ services:
       - LOG_LEVEL=debug
     command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 
+  # Development copy of the Redis consumer. Source is mounted so edits reload.
+  # Jobs still arrive only from Redis list backend:jobs, not from port 8001.
+  another-backend:
+    extends:
+      file: compose.app.yaml
+      service: another-backend
+    build:
+      context: ../app-versions/another-backend
+      dockerfile: Dockerfile.dev
+    volumes:
+      - ../app-versions/another-backend/src:/app/src:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=debug
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8001 --reload
+
 volumes:
   worker-models:
 

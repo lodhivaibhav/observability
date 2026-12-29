@@ -30,6 +30,14 @@ services:
       context: ../app-versions/backend
       dockerfile: Dockerfile
 
+  another-backend:
+    extends:
+      file: compose.app.yaml
+      service: another-backend
+    build:
+      context: ../app-versions/another-backend
+      dockerfile: Dockerfile
+
 networks:
   observability:
     driver: bridge

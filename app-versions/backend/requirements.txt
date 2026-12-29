@@ -9,3 +9,5 @@ opentelemetry-instrumentation-fastapi==0.61b0
 opentelemetry-instrumentation-requests==0.61b0
 opentelemetry-instrumentation-system-metrics==0.61b0
 opentelemetry-instrumentation-logging==0.61b0
+opentelemetry-instrumentation-redis==0.61b0
+redis==7.2.0
