@@ -69,6 +69,8 @@ services:
       # into the job JSON by the backend.
       # ----------------------------------------------------------
       - JOB_QUEUE=backend:jobs
+      # Results come back on this list. backend BRPOP reads it.
+      - RESULT_QUEUE=backend:results
     depends_on:
       redis:
         condition: service_healthy
@@ -78,6 +80,7 @@ services:
 
   # Consumer for the practice queue backend -> Redis -> another-backend.
   # It does not receive jobs over HTTP. It waits on Redis list backend:jobs.
+  # Finished work is pushed back to backend:results.
   another-backend:
     container_name: another-backend
     build:
@@ -91,6 +94,7 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - JOB_QUEUE=backend:jobs
+      - RESULT_QUEUE=backend:results
       - OTEL_SERVICE_NAME=another-backend
     depends_on:
       redis:

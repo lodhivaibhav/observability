@@ -37,6 +37,7 @@ Course lab for log-to-trace correlation: [lab-logs-traces-correlation.md](lab-lo
 - `PUT /api/items/{id}`
 - `DELETE /api/items/{id}`
 - `POST /api/jobs`
+- `GET /api/jobs/{job_id}`
 
 Interactive docs: http://localhost:8000/docs
 
@@ -64,6 +65,9 @@ curl http://localhost:8000/api/items/1
 curl -X POST http://localhost:8000/api/jobs \
   -H "Content-Type: application/json" \
   -d '{"text": "hello"}'
+
+# Use the jobId from the POST response.
+curl http://localhost:8000/api/jobs/<job-id>
 ```
 
 `POST /api/items` also calls the internal `save_item()` helper, then uses `requests` to call:

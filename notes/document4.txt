@@ -329,3 +329,98 @@ Start with the sender, then follow the job to the receiver.
    - Shows `JOB_QUEUE=backend:jobs` and that both services can reach Redis.
 
 Read `jobs.py` and `consumer.py` as a pair. One writes the job, the other reads it.
+
+### 16. Next: Return Trip (Result Context Propagation)
+This is the practice version of `lab-result-context-propagation.md`. It has been built.
+
+- Goal: send the result from `another-backend` back to `backend` and keep it in the same trace.
+- The roles swap. `another-backend` becomes the sender and `backend` becomes the receiver.
+- The original `POST /api/jobs` request has usually finished by then, so `backend` needs a background listener to receive the result.
+
+```text
+curl POST /api/jobs
+        |
+        v
+backend
+  enqueue_job span
+  inject _traceContext into the job
+  LPUSH to backend:jobs
+  return 202 to the caller
+        |
+        v
+Redis list backend:jobs
+        |
+        v
+another-backend
+  BRPOP the job
+  extract _traceContext
+  process_job span (child of enqueue_job)
+  inject _traceContext into the result        <- new
+  LPUSH the result to backend:results         <- new
+        |
+        v
+Redis list backend:results                    <- new
+        |
+        v
+backend (background listener)                 <- new
+  BRPOP the result
+  extract _traceContext
+  process_result span (child of process_job)
+  save the result
+        |
+        v
+curl GET /api/jobs/{job_id}                   <- new
+  read the saved result
+```
+
+### 17. Steps For The Return Trip
+1. Send the result from `app-versions/another-backend/src/consumer.py`.
+   - Inside the `process_job` span, call `propagate.inject()` on a new dictionary.
+   - Build a result with `jobId`, `status`, `result`, and `_traceContext`.
+   - Push it to a second Redis list, `backend:results`.
+   - Inject again here instead of reusing the job's `_traceContext`. The new value points at `process_job`, so `process_result` becomes its child.
+
+2. Receive the result in `app-versions/backend/src/jobs.py`.
+   - Add a background loop that reads `backend:results` with `BRPOP`.
+   - Call `propagate.extract()` on the result's `_traceContext`.
+   - Start `process_result` with `context=remote_ctx` and `SpanKind.CONSUMER`.
+   - Save the result in memory and log `Result received` inside the span.
+
+3. Start the listener in `app-versions/backend/src/main.py`.
+   - Add a `lifespan` function that starts the listener with the app and stops it on shutdown.
+   - This is the same pattern `another-backend` already uses.
+
+4. Add `GET /api/jobs/{job_id}` to `backend`.
+   - Return the saved result, or `pending` if it has not arrived.
+   - This request is a separate HTTP call, so it gets its own trace.
+
+5. Add `RESULT_QUEUE=backend:results` to both services in `compose/compose.app.yaml`.
+
+- No new packages or services are needed.
+- The course lab sends results with Redis `PUBLISH` and `SUBSCRIBE`. This plan uses a second list, so both directions work the same way. The inject and extract steps are identical.
+
+### 18. How To Check The Return Trip
+```bash
+curl -X POST http://localhost:8000/api/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"text": "hello"}'
+
+curl http://localhost:8000/api/jobs/<job-id>
+```
+
+Expected trace in Tempo:
+
+```text
+POST /api/jobs                 loving-translation-backend
+  └─ enqueue_job               loving-translation-backend
+       └─ process_job          another-backend
+            └─ process_result  loving-translation-backend
+```
+
+Expected logs in Loki, all with the same `trace_id`:
+
+```text
+Job queued        loving-translation-backend
+Processed job     another-backend
+Result received   loving-translation-backend
+```

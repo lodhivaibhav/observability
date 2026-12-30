@@ -22,15 +22,21 @@ Why propagation is manual:
 How propagation works:
     propagate.inject() copies the active span into _traceContext.
     another-backend reads _traceContext and continues the same trace.
+
+Return trip:
+    another-backend LPUSHes the finished result to backend:results.
+    A background listener in this file BRPOPs that list, extracts the
+    result's _traceContext, and starts process_result under process_job.
 ======================================================================
 """
 
 import json
 import os
+import threading
 import uuid
 
 import redis
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind
 from pydantic import BaseModel, Field
@@ -42,8 +48,13 @@ tracer = trace.get_tracer("loving-translation-backend", "1.0.0")
 
 # Separate from the translation worker queue, so the two practices do not mix.
 QUEUE_NAME = os.getenv("JOB_QUEUE", "backend:jobs")
+RESULT_QUEUE = os.getenv("RESULT_QUEUE", "backend:results")
 
 _redis: redis.Redis | None = None
+# The request thread and the result listener both touch _results.
+_lock = threading.Lock()
+# job_id -> saved status. "pending" until the result listener stores the reply.
+_results: dict[str, dict[str, str]] = {}
 
 
 class JobCreate(BaseModel):
@@ -109,6 +120,10 @@ def enqueue_job(payload: JobCreate) -> dict[str, str]:
             # Without this field, the consumer has no parent span to attach to.
             "_traceContext": trace_context,
         }
+        # Record pending before the push, so a fast result cannot arrive
+        # before this job ID is known.
+        with _lock:
+            _results[job_id] = {"jobId": job_id, "status": "pending"}
         get_redis().lpush(QUEUE_NAME, json.dumps(job))
         logger.info(
             "Job queued",
@@ -116,3 +131,94 @@ def enqueue_job(payload: JobCreate) -> dict[str, str]:
         )
 
     return {"jobId": job_id, "status": "queued"}
+
+
+@router.get("/{job_id}")
+def get_job(job_id: str) -> dict[str, str]:
+    """Return the saved result, or pending if another-backend has not replied.
+
+    This only reads memory. It does not talk to Redis.
+    This HTTP call is separate from the original POST, so it gets its own trace.
+    """
+    with _lock:
+        saved = _results.get(job_id)
+    # No POST created this ID, so there is nothing to wait for.
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return saved
+
+
+def receive_result(result: dict) -> None:
+    """Continue the trace that another-backend stored in the result."""
+    # extract() rebuilds the remote parent. That parent is process_job,
+    # because another-backend injected while process_job was still active.
+    # A missing _traceContext starts a new trace instead of raising.
+    remote_ctx = propagate.extract(result.get("_traceContext", {}))
+
+    # New span, same trace ID. CONSUMER marks work taken from the result queue.
+    with tracer.start_as_current_span(
+        "process_result",
+        context=remote_ctx,
+        kind=SpanKind.CONSUMER,
+        attributes={"job.id": result.get("jobId", "")},
+    ):
+        job_id = result.get("jobId", "")
+        # Replace "pending" so GET /api/jobs/{job_id} can return the answer.
+        with _lock:
+            _results[job_id] = {
+                "jobId": job_id,
+                "status": result.get("status", "completed"),
+                "result": result.get("result", ""),
+            }
+        # Written inside process_result, so it shares the trace_id of Job queued.
+        logger.info(
+            "Result received",
+            extra={"job_id": job_id, "status": result.get("status", "")},
+        )
+
+
+def listen_for_results(stop_event: threading.Event) -> None:
+    """Wait for results until the FastAPI app shuts down.
+
+    This is the second listener. another-backend listens on backend:jobs.
+    This one listens on backend:results, because POST /api/jobs has already
+    returned by the time the result exists.
+    """
+    # A separate connection, because BRPOP blocks and must not share the
+    # connection used by POST /api/jobs.
+    client = redis.Redis(
+        host=os.getenv("REDIS_HOST", "redis"),
+        port=int(os.getenv("REDIS_PORT", "6379")),
+        decode_responses=True,
+    )
+
+    while not stop_event.is_set():
+        try:
+            # BRPOP waits for a result, then removes it from the list.
+            # timeout=1 lets the loop notice shutdown.
+            item = client.brpop(RESULT_QUEUE, timeout=1)
+            if item is None:
+                continue
+            # brpop returns (list name, value). Only the JSON value is needed.
+            _, result_json = item
+            receive_result(json.loads(result_json))
+        except Exception:
+            # Keep listening. One bad result must not stop the thread.
+            logger.exception("Failed to receive a job result")
+
+
+def start_result_listener() -> tuple[threading.Event, threading.Thread]:
+    """Start the result listener on a background thread.
+
+    daemon=True means the thread does not keep the process alive by itself.
+    The stop event is how shutdown asks the loop to finish.
+    """
+    stop_event = threading.Event()
+    thread = threading.Thread(
+        target=listen_for_results,
+        args=(stop_event,),
+        name="result-listener",
+        daemon=True,
+    )
+    thread.start()
+    return stop_event, thread

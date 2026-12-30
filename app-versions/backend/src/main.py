@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -11,7 +13,7 @@ from src.instrumentation import instrument_app, setup_instrumentation
 # The TracerProvider must also exist before instrument_app() wraps FastAPI.
 setup_instrumentation()
 
-from src.jobs import router as jobs_router
+from src.jobs import router as jobs_router, start_result_listener
 from src.logger import logger
 from src.metrics import validation_errors_counter
 from src.routes import router
@@ -20,7 +22,23 @@ from src.routes import router
 # traces POST /api/items. This tracer names the business rejection step.
 tracer = trace.get_tracer("loving-translation-backend", "1.0.0")
 
-app = FastAPI(title="Translation Backend", version="1.0.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Listen for results from another-backend while this app is running.
+
+    POST /api/jobs returns before the result exists, so the reply cannot be
+    received inside that request. This background listener waits on
+    backend:results and continues the same trace.
+    """
+    # Runs once at startup, after the traces pipeline already exists.
+    stop_event, thread = start_result_listener()
+    yield
+    # Runs on shutdown. The listener checks this flag between BRPOP timeouts.
+    stop_event.set()
+    thread.join(timeout=3)
+
+
+app = FastAPI(title="Translation Backend", version="1.0.0", lifespan=lifespan)
 app.include_router(router)
 # POST /api/jobs writes to Redis list backend:jobs.
 # another-backend reads that list. See src/jobs.py for the queue

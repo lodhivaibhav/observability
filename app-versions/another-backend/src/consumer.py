@@ -24,6 +24,11 @@ How propagation works:
     propagate.extract() rebuilds the backend trace.
     context=remote_ctx makes process_job a child of enqueue_job.
     Both spans then share one trace ID in Tempo.
+
+Return trip:
+    After the work is done, this file becomes the sender. It injects the
+    process_job context into the result and LPUSHes it to backend:results.
+    backend reads that list and continues the same trace.
 ======================================================================
 """
 
@@ -40,10 +45,12 @@ logger = logging.getLogger("another-backend")
 tracer = trace.get_tracer("another-backend", "1.0.0")
 
 QUEUE_NAME = os.getenv("JOB_QUEUE", "backend:jobs")
+# Results travel back on a second list, so the two directions do not mix.
+RESULT_QUEUE = os.getenv("RESULT_QUEUE", "backend:results")
 
 
-def process_job(job: dict) -> None:
-    """Continue the trace that the backend stored in the job."""
+def process_job(client: redis.Redis, job: dict) -> None:
+    """Continue the trace that the backend stored in the job, then send the result back."""
     # extract() rebuilds the remote context. A missing field starts a new trace.
     remote_ctx = propagate.extract(job.get("_traceContext", {}))
 
@@ -64,6 +71,41 @@ def process_job(job: dict) -> None:
             job.get("jobId"),
             extra={"job_id": job.get("jobId", "")},
         )
+        # Still inside process_job, so the result can carry this span as parent.
+        send_result(client, job)
+
+
+def send_result(client: redis.Redis, job: dict) -> None:
+    """Push the finished result back to backend, with this span's trace context.
+
+    WHY inject again:
+    The job's _traceContext points at enqueue_job. If we copied that value,
+    backend's process_result would become a sibling of process_job, not its
+    child. A fresh inject reads the span that is active now. This function
+    is called from inside process_job, so the new traceparent points at
+    process_job.
+
+    WHAT happens after inject:
+    Redis stores only the result JSON. _traceContext is how the trace ID
+    travels back. backend later extracts it and continues this same trace.
+    """
+    # Empty carrier. inject() writes traceparent into it. It does not send.
+    trace_context: dict[str, str] = {}
+    propagate.inject(trace_context)
+
+    result = {
+        "jobId": job.get("jobId", ""),
+        "status": "completed",
+        "result": f"processed: {job.get('text', '')}",
+        # backend reads this field and starts process_result as a child.
+        "_traceContext": trace_context,
+    }
+    # LPUSH puts the result on backend:results. backend is waiting with BRPOP.
+    client.lpush(RESULT_QUEUE, json.dumps(result))
+    logger.info(
+        "Result sent",
+        extra={"job_id": job.get("jobId", ""), "queue": RESULT_QUEUE},
+    )
 
 
 def consume_jobs(stop_event: threading.Event) -> None:
@@ -82,7 +124,7 @@ def consume_jobs(stop_event: threading.Event) -> None:
                 continue
 
             _, job_json = item
-            process_job(json.loads(job_json))
+            process_job(client, json.loads(job_json))
         except Exception:
             logger.exception("Failed to process a queued job")
 

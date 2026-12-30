@@ -12,6 +12,7 @@ starts consumer.py when the app starts, and stops that thread on shutdown.
 
 Flow:
     backend --LPUSH--> Redis list backend:jobs --BRPOP--> this consumer
+    this consumer --LPUSH--> Redis list backend:results --BRPOP--> backend
 
 Trace setup must run before the consumer starts, otherwise process_job
 has no TracerProvider to write spans to.
