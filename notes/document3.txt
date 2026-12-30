@@ -48,6 +48,8 @@ please look into this image ( ** please check this image, OpenTelemetry Metrics 
 OpenTelemetry Traces architecture ( ** please check this image, OpenTelemetry Traces Instrumentation Flow )
 
 
+
+
 Python Logging
 
 1. WHAT IS A LOGGER?
